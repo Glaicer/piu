@@ -226,7 +226,8 @@ test("the automatic update restart stops active work without replaying it in the
 		const mark = piu.mark();
 		piu.type("\x1b[27u");
 		piu.submit("follow-up");
-		await piu.waitForText('"follow-up" has 3', mark);
+		// why: Pi waits for the aborted turn to settle on shutdown, persisting its final assistant message.
+		await piu.waitForText('"follow-up" has 4', mark);
 		expect(piu.text).not.toContain("Never auto-replayed");
 		piu.submit("/q");
 		expect(await piu.proc.exited).toBe(0);

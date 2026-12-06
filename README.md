@@ -34,6 +34,8 @@ Use `Ctrl+G` to edit the draft in `$VISUAL` or `$EDITOR` (`notepad.exe` on Windo
 
 ## Status
 
+The RPC suite runs against Pi 1.8.0. piu also attempts to start older and newer Backends without a compatibility warning or version gate; those versions are not guaranteed to work. This is separate from the existing Backend update notice.
+
 The core works: a customizable layout, a chat, an input, model and reasoning pickers, and live cards for running subagents. The way you write modules will probably change before it settles.
 
 If you like where this is going, watch the repository.

@@ -281,6 +281,29 @@ test("a bang command runs through the Backend without starting a model turn", as
 	expect(piu.captureCharFrame()).not.toContain("Model got");
 });
 
+test("a bang command shows the output tail when Pi cannot save the full output", async () => {
+	const notADirectory = join(import.meta.path, "tmp");
+	await using piu = await startPiu({
+		script: { replies: [] },
+		backendEnv: {
+			TMPDIR: notADirectory,
+			TMP: notADirectory,
+			TEMP: notADirectory,
+		},
+	});
+	await piu.waitForFrame((f) => f.includes("faux-1"));
+
+	await send(piu, "!!printf '\\n%.0s' {1..2100}; printf SHELL_%s TAIL");
+
+	await piu.waitForFrame((f) => {
+		const chat = panelText(f, 10, 0);
+		return (
+			chat.includes("SHELL_TAIL") &&
+			chat.includes("Could not save the full output: ENOTDIR")
+		);
+	});
+});
+
 test("double bang output is shown but only single bang output reaches the model", async () => {
 	await using piu = await startPiu({
 		script: { replies: ["History has {messages}"] },

@@ -993,7 +993,8 @@ export function createPiState(options: {
 					return false;
 				}
 				if (response.command !== "bash") return false;
-				const { output, exitCode, cancelled, fullOutputPath } = response.data;
+				const { output, exitCode, cancelled, fullOutputPath, fullOutputError } =
+					response.data;
 				const status = cancelled
 					? "cancelled"
 					: exitCode
@@ -1001,7 +1002,13 @@ export function createPiState(options: {
 						: "";
 				finishRow("bash", {
 					status: status ? "failed" : "ok",
-					text: [shellOutput(label, output), status, fullOutputPath]
+					text: [
+						shellOutput(label, output),
+						status,
+						fullOutputPath,
+						fullOutputError &&
+							`Output truncated. Could not save the full output: ${fullOutputError}`,
+					]
 						.filter(Boolean)
 						.join("\n"),
 				});

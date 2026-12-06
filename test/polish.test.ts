@@ -72,22 +72,27 @@ test("a Pi extension command that changes the model updates the shown model once
 
 test("an automatic compaction leaves the chat matching Pi's messages", async () => {
 	await using piu = await startPiu({
+		height: 50,
 		script: {
 			replies: ["Answer one", "Answer two", "Summary one", "Summary two"],
-			// why: the system prompt alone is about 1630 tokens, so this window is crossed only once the second turn is in the context.
-			contextWindow: 1660,
+			contextWindow: 2200,
 		},
 	});
 	await send(piu, "First question");
 	await piu.waitForFrame((f) => agentPanel(f).includes("Answer one"));
-	await send(piu, "Second question");
-
-	const frame = await piu.waitForFrame(
-		(f) =>
-			agentPanel(f).includes("Compacted context") &&
-			!agentPanel(f).includes("Answer one"),
+	await piu.mockInput.pasteBracketedText(
+		`Second question ${"with more context ".repeat(200)}`,
 	);
-	expect(agentPanel(frame)).toContain("Answer two");
+	piu.mockInput.pressEnter();
+
+	await piu.waitForFrame((f) => {
+		const chat = agentPanel(f);
+		return (
+			chat.includes("Compacted context") &&
+			chat.includes("Answer two") &&
+			!chat.includes("Answer one")
+		);
+	});
 });
 
 test("/compact passes the text after its name to Pi as custom instructions", async () => {
