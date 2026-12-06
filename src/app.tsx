@@ -14,6 +14,7 @@ import {
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { createAnimate } from "./animate.ts";
 import { startBackend } from "./backend.ts";
+import { isWindows } from "./backend-command.ts";
 import { prepareBackendLease } from "./backend-install.ts";
 import { createBackendUpdate } from "./backend-update.ts";
 import {
@@ -94,7 +95,9 @@ export async function createApp(options: {
 	env?: NodeJS.ProcessEnv;
 	notice?: (message: string) => void;
 	motion?: boolean;
+	terminalPlatform?: NodeJS.Platform;
 }) {
+	const terminalPlatform = options.terminalPlatform ?? process.platform;
 	const cwd = options.cwd ?? process.cwd();
 	const home = piuHome();
 	const config = loadConfig(join(home, "config.json"));
@@ -113,7 +116,12 @@ export async function createApp(options: {
 			);
 		}
 	}
-	const keybindings = await prepareKeybindings(config, placement, folders);
+	const keybindings = await prepareKeybindings(
+		config,
+		placement,
+		folders,
+		terminalPlatform,
+	);
 	let startupLease: InstallLease | undefined;
 	try {
 		startupLease = await prepareBackendLease(config.backend, {
@@ -139,6 +147,7 @@ export async function createApp(options: {
 			commands={commands}
 			keybindings={keybindings}
 			keybindingActions={placement.keybindingActions}
+			terminal={{ platform: terminalPlatform, env: options.env }}
 			settingsTabs={settingsTabs}
 			extensionInventory={{
 				placedExtensions: new Set(
@@ -178,6 +187,7 @@ async function prepareKeybindings(
 	config: Pick<Config, "keybindings" | "extensions">,
 	placement: ResolvedPlacement,
 	folders: ReadonlyMap<string, string>,
+	terminalPlatform: NodeJS.Platform,
 ): Promise<ResolvedKeybindings> {
 	const definitions = new Map<string, KeybindingAction>();
 	const define = (action: KeybindingAction) => {
@@ -264,7 +274,12 @@ async function prepareKeybindings(
 			`unknown action, expected one of: ${[...known].sort().join(", ")}`,
 		);
 	}
-	return resolveKeybindings(actions, config.keybindings);
+	return resolveKeybindings(
+		isWindows({ platform: terminalPlatform })
+			? actions.filter(({ id }) => id !== "app.suspend")
+			: actions,
+		config.keybindings,
+	);
 }
 
 function App(props: {
@@ -278,6 +293,7 @@ function App(props: {
 	commands: readonly Command[];
 	keybindings: ResolvedKeybindings;
 	keybindingActions: readonly LoadedKeybindingAction[];
+	terminal: { platform: NodeJS.Platform; env?: NodeJS.ProcessEnv };
 	settingsTabs: readonly SettingsTab[];
 	extensionInventory: Pick<ExtensionInventoryOptions, "placedExtensions">;
 	motion: boolean;
@@ -489,7 +505,7 @@ function App(props: {
 	}
 	const { editExternally, suspend } = terminalActions(
 		renderer,
-		props.cwd,
+		{ cwd: props.cwd, ...props.terminal },
 		toasts.show,
 	);
 	function copyMessage() {

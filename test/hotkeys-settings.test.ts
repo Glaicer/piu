@@ -94,6 +94,22 @@ test("the Hotkeys tab groups actions by source and marks changed shortcuts", asy
 	expect(selected).toContain("changed");
 });
 
+test("Hotkeys omits suspend on Windows even with a personal shortcut", async () => {
+	await using piu = await startPiu({
+		script: none,
+		terminalPlatform: "win32",
+		height: 55,
+		config: { keybindings: { "app.suspend": "ctrl+shift+z" } },
+	});
+	await openHotkeys(piu);
+	const frame = await piu.waitForFrame((current) =>
+		current.includes("Cycle to the next model"),
+	);
+	expect(frame).toContain("Edit the prompt in an external editor");
+	expect(frame).not.toContain("Suspend piu");
+	expect(frame).not.toContain("ctrl+⇧z");
+});
+
 test("Hotkeys lists quit once when no alias has a shortcut", async () => {
 	await using piu = await startPiu({ script: none, height: 55 });
 	await openHotkeys(piu);

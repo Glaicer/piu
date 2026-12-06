@@ -30,7 +30,7 @@ People who use Pi every day and want their terminal to work the way they do, and
 
 The prompt supports Pi's editing and navigation shortcuts. `Tab` accepts a completion (`/` commands, `@` files, or `./` paths); otherwise it moves between Panels. `Shift+Tab` keeps backward Panel navigation, so piu uses `Alt+Shift+T` to cycle reasoning instead. `Ctrl+P` and `Ctrl+Shift+P` cycle models; Pi's RPC exposes scoped cycling only in the forward direction.
 
-Use `Ctrl+G` to edit the draft in `$VISUAL` or `$EDITOR` (`nano` by default), and `Ctrl+Z` to suspend in a terminal that supports Unix job control. A prompt starting with `!` runs a shell command through Pi; `!!` shows the result without adding it to model context. Configurable shortcuts are listed in `/settings` → Hotkeys.
+Use `Ctrl+G` to edit the draft in `$VISUAL` or `$EDITOR` (`notepad.exe` on Windows, `nano` elsewhere). Use `Ctrl+Z` to suspend in a terminal that supports Unix job control (not on Windows). A prompt starting with `!` runs a shell command through Pi; `!!` shows the result without adding it to model context. Configurable shortcuts are listed in `/settings` → Hotkeys.
 
 ## Status
 

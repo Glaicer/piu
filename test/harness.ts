@@ -546,6 +546,7 @@ export async function startPiu(
 		clock?: ManualClock;
 		motion?: boolean;
 		terminalBackground?: ThemeMode;
+		terminalPlatform?: NodeJS.Platform;
 		clipboardError?: Error | "reports";
 		clipboardContents?: ClipboardRepresentation;
 	},
@@ -573,6 +574,7 @@ export async function startPiu(
 			env: options.appEnv,
 			clipboard: clipboard.service,
 			motion: options.motion ?? false,
+			terminalPlatform: options.terminalPlatform,
 		});
 	} catch (error) {
 		removeDir();

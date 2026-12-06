@@ -3,13 +3,16 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliRenderer } from "@opentui/core";
+import { isWindows } from "./backend-command.ts";
+import { editorCommand } from "./editor-command.ts";
 import type { ToastKind } from "./toast.tsx";
 
 export function terminalActions(
 	renderer: CliRenderer,
-	cwd: string,
+	options: { cwd: string; platform: NodeJS.Platform; env?: NodeJS.ProcessEnv },
 	notify: (message: string, kind: ToastKind) => void,
 ) {
+	const windows = isWindows(options);
 	let busy = false;
 	const ignoreInterrupt = () => {};
 	async function yieldTerminal<T>(run: () => Promise<T>) {
@@ -37,19 +40,21 @@ export function terminalActions(
 					try {
 						const file = join(directory, "prompt.md");
 						await writeFile(file, text, { mode: 0o600 });
-						const editor =
-							process.env.VISUAL?.trim() ||
-							process.env.EDITOR?.trim() ||
-							"nano";
+						const currentEnv = { ...process.env, ...options.env };
+						const {
+							command,
+							args,
+							env = currentEnv,
+						} = editorCommand(file, {
+							...options,
+							env: currentEnv,
+						});
 						await new Promise<void>((resolve, reject) => {
-							const child = spawn(
-								"/bin/sh",
-								["-c", `exec ${editor} "$1"`, "piu-editor", file],
-								{
-									cwd,
-									stdio: "inherit",
-								},
-							);
+							const child = spawn(command, args, {
+								cwd: options.cwd,
+								env,
+								stdio: "inherit",
+							});
 							child.once("error", reject);
 							child.once("exit", (code, signal) => {
 								if (code === 0) resolve();
@@ -66,7 +71,7 @@ export function terminalActions(
 			}
 		},
 		suspend() {
-			if (process.platform === "win32" || !process.stdin.isTTY) return;
+			if (windows || !process.stdin.isTTY) return;
 			void yieldTerminal(
 				() =>
 					new Promise<void>((resolve, reject) => {
