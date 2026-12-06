@@ -33,8 +33,7 @@ async function compile(request: CompileRequest): Promise<CompileResult> {
 		const env = backendEnvironment(request.config, options.env);
 		const [command = "", ...args] = backendSubcommand(
 			request.config,
-			request.cwd,
-			env,
+			{ cwd: request.cwd, env },
 			["compile"],
 		);
 		const log = createWriteStream(request.log);

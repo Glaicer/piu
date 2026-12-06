@@ -6,6 +6,11 @@ import type {
 	RpcExtensionUIResponse,
 	RpcResponse,
 } from "@earendil-works/pi-coding-agent";
+import {
+	type CommandOptions,
+	isWindows,
+	resolveBackend,
+} from "./backend-command.ts";
 import { attachJsonlLineReader, serializeJsonLine } from "./jsonl.ts";
 
 export type BackendConfig = { command: string; args: string[] };
@@ -36,17 +41,26 @@ const STOP_GRACE_MS = 5000;
 export function startBackend(
 	config: BackendConfig,
 	userArgs: string[],
-	cwd?: string,
+	options: CommandOptions,
 ) {
-	const child = spawn(
-		config.command,
-		[...config.args, "--mode", "rpc", ...userArgs],
-		{
-			stdio: ["pipe", "pipe", "pipe"],
-			cwd,
-			env: { ...process.env, PIU_ADVISOR_DIALOG: "1" },
-		},
-	);
+	const windows = isWindows(options);
+	const invocation = windows
+		? resolveBackend(config, options)?.invocation
+		: config;
+	const child =
+		invocation &&
+		spawn(
+			invocation.command,
+			[...invocation.args, "--mode", "rpc", ...userArgs],
+			{
+				stdio: ["pipe", "pipe", "pipe"],
+				cwd: options.cwd,
+				env: {
+					...(windows ? options.env : process.env),
+					PIU_ADVISOR_DIALOG: "1",
+				},
+			},
+		);
 	const listeners = new Set<(record: BackendRecord) => void>();
 	const healthListeners = new Set<(health: BackendHealth) => void>();
 	const pending = new Map<
@@ -73,45 +87,51 @@ export function startBackend(
 	const keepStderr = (text: string) => {
 		stderr = (stderr + text).slice(-STDERR_TAIL_CHARS);
 	};
-	child.on("error", (error: NodeJS.ErrnoException) => {
+	const notFound = () =>
+		settle({ status: "not-found", command: config.command });
+	if (!child)
+		queueMicrotask(() => {
+			fail(new Error(`Cannot find or launch Backend: ${config.command}`));
+			notFound();
+		});
+	child?.on("error", (error: NodeJS.ErrnoException) => {
 		fail(error);
 		if (error.code === "ENOENT") {
-			settle({ status: "not-found", command: config.command });
+			notFound();
 		} else {
 			keepStderr(`${error.message}\n`);
 		}
 	});
-	child.on("exit", (code, signal) =>
+	child?.on("exit", (code, signal) =>
 		fail(new Error(`Backend exited (code ${code}, signal ${signal})`)),
 	);
 	// why: "close" fires after the stdio streams end, so the stderr tail is complete; a failed spawn emits "error" before "close", and the first terminal state wins.
-	child.on("close", (code, signal) =>
+	child?.on("close", (code, signal) =>
 		settle({ status: "exited", code, signal, stderrTail: stderr }),
 	);
-	child.stdin.on("error", fail);
+	child?.stdin.on("error", fail);
+	child?.stderr.setEncoding("utf8").on("data", keepStderr);
 
-	child.stderr.setEncoding("utf8");
-	child.stderr.on("data", keepStderr);
-
-	attachJsonlLineReader(child.stdout, (line) => {
-		let record: RpcResponse | BackendRecord;
-		try {
-			record = JSON.parse(line);
-		} catch {
-			return;
-		}
-		if (record.type === "response") {
-			const request = record.id ? pending.get(record.id) : undefined;
-			if (!request || !record.id) return;
-			pending.delete(record.id);
-			request.resolve(record);
-			return;
-		}
-		for (const listener of listeners) listener(record);
-	});
+	if (child)
+		attachJsonlLineReader(child.stdout, (line) => {
+			let record: RpcResponse | BackendRecord;
+			try {
+				record = JSON.parse(line);
+			} catch {
+				return;
+			}
+			if (record.type === "response") {
+				const request = record.id ? pending.get(record.id) : undefined;
+				if (!request || !record.id) return;
+				pending.delete(record.id);
+				request.resolve(record);
+				return;
+			}
+			for (const listener of listeners) listener(record);
+		});
 
 	const send = (record: RpcCommand | RpcExtensionUIResponse) => {
-		child.stdin.write(serializeJsonLine(record));
+		child?.stdin.write(serializeJsonLine(record));
 	};
 
 	return {
@@ -135,7 +155,7 @@ export function startBackend(
 		// why: Pi shuts down and runs its extensions' cleanup when its stdin ends; SIGTERM and SIGKILL go to this one child only, after a grace period, so a Backend that hangs cannot keep piu open.
 		stop(): Promise<void> {
 			stopping ??= new Promise<void>((resolve) => {
-				if (health.status !== "running") return resolve();
+				if (!child || health.status !== "running") return resolve();
 				const timers = [
 					setTimeout(() => child.kill("SIGTERM"), STOP_GRACE_MS),
 					setTimeout(() => child.kill("SIGKILL"), STOP_GRACE_MS * 2),

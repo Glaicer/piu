@@ -6,6 +6,7 @@ import type { BackendConfig } from "./backend.ts";
 import {
 	backendAgentDir,
 	backendEnvironment,
+	resolveBackend,
 	resolveCommand,
 } from "./backend-command.ts";
 import type { BackendInstall } from "./backend-install.ts";
@@ -74,7 +75,7 @@ export async function planBackendUpdate(
 	options: { cwd: string; env: NodeJS.ProcessEnv },
 ) {
 	const env = backendEnvironment(config, options.env);
-	const origin = installOrigin(config, { ...options, env });
+	const origin = installOrigin(resolveBackend(config, { ...options, env }));
 	if (!origin)
 		throw new Error("Cannot determine how to update this installation");
 	if (
@@ -104,7 +105,7 @@ export async function planBackendUpdate(
 			);
 		return make(origin.file, ["update"]);
 	}
-	const command = resolveCommand(origin.manager, options.cwd, env.PATH);
+	const command = resolveCommand(origin.manager, { cwd: options.cwd, env });
 	if (!command)
 		throw new Error(
 			`${origin.manager} is not available to update this installation`,

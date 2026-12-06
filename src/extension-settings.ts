@@ -265,7 +265,7 @@ async function removePackage(
 		? resolve(dir, expandPath(source, env.HOME ?? homedir(), true))
 		: source;
 	const proc = Bun.spawn(
-		backendSubcommand(location.backend, location.cwd, env, [
+		backendSubcommand(location.backend, { cwd: location.cwd, env }, [
 			"remove",
 			removeSource,
 		]),

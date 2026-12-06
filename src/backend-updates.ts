@@ -1,4 +1,5 @@
 import type { BackendConfig } from "./backend.ts";
+import { type CommandOptions, isWindows } from "./backend-command.ts";
 import { type BackendInstall, detectInstall } from "./backend-install.ts";
 import { createVersionStore } from "./backend-versions.ts";
 import {
@@ -34,11 +35,9 @@ function changelogMarkdown(
 }
 
 export function startUpdateCheck(
-	options: {
+	options: CommandOptions & {
 		config: BackendConfig;
-		cwd: string;
 		home: string;
-		env: NodeJS.ProcessEnv;
 		fetch: typeof fetch;
 	},
 	hooks: Hooks,
@@ -78,8 +77,11 @@ export function startUpdateCheck(
 		const source = releaseSource(install.family, options.fetch);
 		const latest = await source.latest(signal);
 		if (signal.aborted || compareVersions(latest, install.version) <= 0) return;
+		const action = isWindows(options)
+			? "Update the Backend with its package manager"
+			: "Run /update";
 		hooks.notify(
-			`${source.name} update available: ${install.version} → ${latest}. Run /update`,
+			`${source.name} update available: ${install.version} → ${latest}. ${action}`,
 		);
 	}
 

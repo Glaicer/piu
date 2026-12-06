@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import type { BackendConfig } from "./backend.ts";
-import { commandPath, resolveCommand } from "./backend-command.ts";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import type { resolveBackend } from "./backend-command.ts";
 import type { Family } from "./backend-install.ts";
 
 type Base = { family: Family; root: string; file: string; binDir: string };
@@ -73,11 +72,10 @@ function shimTarget(file: string, name: string, bin: string) {
 }
 
 export function installOrigin(
-	config: BackendConfig,
-	options: { cwd: string; env: NodeJS.ProcessEnv },
+	backend: ReturnType<typeof resolveBackend>,
 ): InstallOrigin | undefined {
-	const file = resolveCommand(config.command, options.cwd, options.env.PATH);
-	if (!file) return undefined;
+	if (!backend) return undefined;
+	const { file, selected, shimTarget: windowsTarget } = backend;
 	const managed = join(dirname(dirname(file)), "install");
 	const marker = readObject(join(managed, "managed-install.json"));
 	if (
@@ -97,10 +95,17 @@ export function installOrigin(
 	for (const family of ["pi", "pi-bolt"] as const) {
 		const packageName =
 			family === "pi" ? "@earendil-works/pi-coding-agent" : "pi-bolt";
-		const dir = packageAt(file, packageName, family);
-		const pkg = dir ? { file, dir } : shimTarget(file, packageName, family);
+		const target = windowsTarget ?? file;
+		const dir = packageAt(target, packageName, family);
+		const pkg = dir
+			? { file: target, dir }
+			: windowsTarget
+				? undefined
+				: shimTarget(file, packageName, family);
 		if (!pkg) continue;
-		const pnpm = /^(.*)\/(5|v\d+)(?:\/([^/]+))?\/node_modules\//.exec(pkg.dir);
+		const pnpm = /^(.*)\/(5|v\d+)(?:\/([^/]+))?\/node_modules\//.exec(
+			pkg.dir.split(sep).join("/"),
+		);
 		if (pnpm?.[1] && pnpm[2]) {
 			const project = join(pnpm[1], pnpm[2], ...(pnpm[3] ? [pnpm[3]] : []));
 			const dependencies = readObject(
@@ -127,8 +132,6 @@ export function installOrigin(
 		const modules = pkg.dir.slice(0, -(packageName.length + 1));
 		if (basename(modules) !== "node_modules") continue;
 		const root = dirname(modules);
-		const selected = commandPath(config.command, options.cwd, options.env.PATH);
-		if (!selected) continue;
 		if (
 			existsSync(join(root, "bun.lock")) ||
 			existsSync(join(root, "bun.lockb")) ||
@@ -136,6 +139,20 @@ export function installOrigin(
 		) {
 			return {
 				manager: "bun",
+				family,
+				root: realpathSync(root),
+				file,
+				binDir: dirname(selected),
+				packageName,
+			};
+		}
+		if (
+			windowsTarget &&
+			sameFile(pkg.dir, join(dirname(selected), "node_modules", packageName)) &&
+			!existsSync(join(modules, ".modules.yaml"))
+		) {
+			return {
+				manager: "npm",
 				family,
 				root: realpathSync(root),
 				file,

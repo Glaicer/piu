@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { BackendConfig } from "./backend.ts";
+import { type CommandOptions, isWindows } from "./backend-command.ts";
 import { detectInstall } from "./backend-install.ts";
 import { createVersionStore } from "./backend-versions.ts";
 import { compareVersions, releaseSource } from "./releases.ts";
@@ -18,11 +19,9 @@ type Hooks = {
 };
 
 export function createBackendUpdate(
-	options: {
+	options: CommandOptions & {
 		config: BackendConfig;
-		cwd: string;
 		home: string;
-		env: NodeJS.ProcessEnv;
 		fetch: typeof fetch;
 	},
 	hooks: Hooks,
@@ -32,6 +31,13 @@ export function createBackendUpdate(
 	let disposed = false;
 	async function run() {
 		if (disposed) return;
+		if (isWindows(options)) {
+			hooks.notify(
+				"/update is not supported on Windows; update the Backend with its package manager",
+				true,
+			);
+			return;
+		}
 		if (running) {
 			hooks.notify("An update is already running");
 			return;

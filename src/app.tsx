@@ -380,7 +380,7 @@ function App(props: {
 			const backend = startBackend(
 				props.config.backend,
 				[...extraArgs, ...props.args],
-				props.cwd,
+				props,
 			);
 			const lease = nextLease;
 			nextLease = undefined;

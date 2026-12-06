@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import type { BackendConfig } from "./backend.ts";
-import { resolveCommand } from "./backend-command.ts";
+import { type CommandOptions, resolveBackend } from "./backend-command.ts";
 import { acquireProbeLock, type InstallLease } from "./install-lock.ts";
 import { installOrigin } from "./install-origin.ts";
 
@@ -14,9 +14,7 @@ export type BackendInstall = {
 const PROBE_TIMEOUT_MS = 10_000;
 const probes = new Map<string, Promise<void>>();
 
-type ProbeOptions = {
-	cwd: string;
-	env: NodeJS.ProcessEnv;
+type ProbeOptions = CommandOptions & {
 	timeoutMs?: number;
 	onStderr?(text: string): void;
 	lease?: InstallLease;
@@ -26,13 +24,9 @@ const SLOW_PREPARE_MS = 1000;
 
 export async function prepareBackendLease(
 	config: BackendConfig,
-	options: {
-		cwd: string;
-		env: NodeJS.ProcessEnv;
-		notice?: (message: string) => void;
-	},
+	options: CommandOptions & { notice?: (message: string) => void },
 ) {
-	const origin = installOrigin(config, options);
+	const origin = installOrigin(resolveBackend(config, options));
 	if (origin?.family !== "pi-bolt" || origin.manager === "curl")
 		return undefined;
 	const { notice } = options;
@@ -103,13 +97,10 @@ function run(command: string, args: string[], options: ProbeOptions) {
 	});
 }
 
-export function installRoot(
-	config: BackendConfig,
-	options: { cwd: string; env: NodeJS.ProcessEnv },
-) {
-	const file = resolveCommand(config.command, options.cwd, options.env.PATH);
-	if (!file) return undefined;
-	return { file, root: installOrigin(config, options)?.root ?? file };
+export function installRoot(config: BackendConfig, options: CommandOptions) {
+	const backend = resolveBackend(config, options);
+	if (!backend) return undefined;
+	return { ...backend, root: installOrigin(backend)?.root ?? backend.file };
 }
 
 export async function detectInstall(
@@ -118,7 +109,7 @@ export async function detectInstall(
 ): Promise<BackendInstall | undefined> {
 	const found = installRoot(config, options);
 	if (!found) return undefined;
-	const { file, root } = found;
+	const { file, root, invocation } = found;
 	if (options.lease && options.lease.root !== root)
 		throw new Error("The Backend installation changed; retry /update");
 	let releaseProbe: (() => void) | undefined;
@@ -136,8 +127,8 @@ export async function detectInstall(
 	try {
 		lease = options.lease ?? (await acquireProbeLock(root));
 		const output = await run(
-			config.command,
-			[...config.args, "--version"],
+			invocation.command,
+			[...invocation.args, "--version"],
 			options,
 		);
 		const parsed =
