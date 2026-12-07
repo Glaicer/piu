@@ -68,6 +68,7 @@ export function paintCard(colors: () => CardColors) {
 export type SheetPaint = {
 	fill: string;
 	rule: string;
+	ruleBackground?: string;
 	title?: string;
 	titleColor?: string;
 	hint?: string;
@@ -86,6 +87,7 @@ export function paintSheet(paint: () => SheetPaint) {
 		const {
 			fill: fillColor,
 			rule,
+			ruleBackground,
 			title,
 			titleColor,
 			hint,
@@ -94,8 +96,9 @@ export function paintSheet(paint: () => SheetPaint) {
 		const fill = parseColor(fillColor);
 		buffer.fillRect(x, y, width, height, fill);
 		const ruleColor = parseColor(rule);
+		const ruleFill = ruleBackground ? parseColor(ruleBackground) : fill;
 		for (let cx = x; cx < x + width; cx++)
-			buffer.setCellWithAlphaBlending(cx, y, "━", ruleColor, fill);
+			buffer.setCellWithAlphaBlending(cx, y, "━", ruleColor, ruleFill);
 		const hintWidth = hint ? hint.length + 1 : 0;
 		if (hint && hintColor)
 			buffer.drawText(

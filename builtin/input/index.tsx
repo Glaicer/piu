@@ -658,6 +658,8 @@ function Prompt(props: { context: ModuleContext }) {
 						renderBefore={paintSheet(() => ({
 							fill: props.context.theme.raised,
 							rule: props.context.theme.text,
+							// why: match the input divider so the menu fill stays between the rules.
+							ruleBackground: props.context.theme.surface,
 						}))}
 					>
 						<For each={shown()}>

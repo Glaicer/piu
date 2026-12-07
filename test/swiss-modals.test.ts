@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RGBA, TextAttributes } from "@opentui/core";
 import { lightTheme } from "../src/theme.ts";
-import { glyphs, startPiu } from "./harness.ts";
+import { glyphs, inputTop, startPiu } from "./harness.ts";
 
 type Piu = Awaited<ReturnType<typeof startPiu>>;
 type Token = keyof typeof lightTheme;
@@ -185,7 +185,7 @@ test("an error Toast is a red block", async () => {
 	});
 });
 
-test("the / list is a raised sheet under a heavy black line, with the chosen entry inverted", async () => {
+test("the / list is raised between matching heavy rules, with the chosen entry inverted", async () => {
 	await using piu = await startPiu({ script: { replies: [] }, ...light });
 	await piu.waitForFrame((f) => f.includes("faux-1"));
 	await piu.mockInput.typeText("/re");
@@ -197,10 +197,12 @@ test("the / list is a raised sheet under a heavy black line, with the chosen ent
 	expect(first).toBeGreaterThan(0);
 	expect(rows[first - 1]?.trimStart()).toStartWith(glyphs.heavyRule.repeat(20));
 	const left = (rows[first - 1] ?? "").indexOf(glyphs.heavyRule);
+	const divider = inputTop();
+	for (const row of [first - 1, divider])
+		expectColors(piu, row, glyphs.heavyRule, { fg: "text", bg: "surface" });
 	expect(
-		bgAt(piu, left, first - 1)?.equals(RGBA.fromHex(lightTheme.raised)),
+		bgAt(piu, left, divider - 1)?.equals(RGBA.fromHex(lightTheme.raised)),
 	).toBe(true);
-	expectColors(piu, first - 1, glyphs.heavyRule, { fg: "text", bg: "raised" });
 	expect(rows[first]?.[left]).toBe(" ");
 	const label = (rows[first] ?? "").trim().split(" ")[0] ?? "";
 	expectColors(piu, first, label, { fg: "barText", bg: "bar", bold: true });
