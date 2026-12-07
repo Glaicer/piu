@@ -17,7 +17,13 @@ import { scrollIntoView, scrollKeys } from "./scroll.ts";
 import { createExtensionsDraft } from "./settings-extensions.tsx";
 import { openSystemShortcuts } from "./system-shortcuts.tsx";
 import { Tabs } from "./tabs.tsx";
-import { type Theme, type ThemePreference, themeModes } from "./theme.ts";
+import {
+	type ColorScheme,
+	colorSchemes,
+	type Theme,
+	type ThemeOverrides,
+} from "./theme.ts";
+import { defaultThemeName, type NamedTheme } from "./theme-files.ts";
 
 function cycle(index: number, step: number, length: number) {
 	return (index + step + length) % length;
@@ -26,7 +32,10 @@ function cycle(index: number, step: number, length: number) {
 export function createSettings(options: {
 	path: string;
 	clock: Clock;
-	mode: ThemePreference;
+	theme: NamedTheme;
+	colorScheme: ColorScheme;
+	defaultColors: ThemeOverrides;
+	readThemes(): readonly NamedTheme[];
 	animations: boolean;
 	tabs: readonly SettingsTab[];
 	keybindings: Accessor<ResolvedKeybindings>;
@@ -37,7 +46,8 @@ export function createSettings(options: {
 	compileExtensions: Parameters<typeof createExtensionsDraft>[1]["compile"];
 	notify(message: string): void;
 }) {
-	const [mode, setMode] = createSignal(options.mode);
+	const [selection, selectTheme] = createSignal(options.theme);
+	const [colorScheme, setColorScheme] = createSignal(options.colorScheme);
 	const [animations, setAnimations] = createSignal(options.animations);
 	const save = (change: GlobalSettingChange) => {
 		try {
@@ -56,7 +66,7 @@ export function createSettings(options: {
 		apply: options.applyKeybindings,
 		notify: options.notify,
 	});
-	const global: SettingsTab = {
+	const globalTab = (themes: readonly NamedTheme[]): SettingsTab => ({
 		title: "Global",
 		render: ({ theme }) => (
 			<GlobalSettings
@@ -64,15 +74,26 @@ export function createSettings(options: {
 				rows={[
 					{
 						label: "Theme",
-						value: mode,
+						value: () => selection().name,
 						change: (step) => {
-							const next =
-								themeModes[
-									cycle(themeModes.indexOf(mode()), step, themeModes.length)
-								];
+							const at = themes.findIndex(
+								({ name }) => name === selection().name,
+							);
+							const next = themes[at < 0 ? 0 : cycle(at, step, themes.length)];
+							if (!next || next.name === selection().name) return;
+							selectTheme(next);
+							save({ key: "theme", value: next.name });
+						},
+					},
+					{
+						label: "Color scheme",
+						value: colorScheme,
+						change: (step) => {
+							const at = colorSchemes.indexOf(colorScheme());
+							const next = colorSchemes[cycle(at, step, colorSchemes.length)];
 							if (next === undefined) return;
-							setMode(next);
-							save({ key: "theme.mode", value: next });
+							setColorScheme(next);
+							save({ key: "colorScheme", value: next });
 						},
 					},
 					{
@@ -87,11 +108,15 @@ export function createSettings(options: {
 				]}
 			/>
 		),
-	};
+	});
 	const status = (tab: SettingsTab) => {
 		return tab === hotkeys.tab ? hotkeys.status() : undefined;
 	};
-	const footer = (tab: SettingsTab, isExtensions: boolean) => {
+	const footer = (
+		tab: SettingsTab,
+		global: SettingsTab,
+		isExtensions: boolean,
+	) => {
 		if (tab === hotkeys.tab && hotkeys.busy()) return ` ${hotkeys.hint()}`;
 		const parts: string[] = [];
 		if (tab === global) parts.push("↑/↓ select   ⏎ change");
@@ -102,9 +127,19 @@ export function createSettings(options: {
 		return ` ${parts.join("   ")}`;
 	};
 	return {
-		mode,
+		colors: () => selection().colors,
+		colorScheme,
 		animations,
 		open(context: CommandContext, tab: BuiltinSettingsTab = "global") {
+			const themes = [
+				{ name: defaultThemeName, colors: options.defaultColors },
+			];
+			try {
+				themes.push(...options.readThemes());
+			} catch (error) {
+				options.notify(`Could not list themes: ${String(error)}`);
+			}
+			const global = globalTab(themes);
 			const extensions = createExtensionsDraft(context, {
 				read: options.readExtensions,
 				save: options.saveExtensions,
@@ -178,7 +213,7 @@ export function createSettings(options: {
 									</text>
 								</Show>
 								<text fg={context.theme.faint} wrapMode="none" truncate>
-									{footer(current(), current() === extensions.tab)}
+									{footer(current(), global, current() === extensions.tab)}
 								</text>
 							</box>
 						),

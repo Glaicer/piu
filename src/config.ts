@@ -16,12 +16,15 @@ import type { Size, Slot } from "./layout.tsx";
 import type { ModuleSettings } from "./module.ts";
 import { StartupError } from "./startup-error.ts";
 import {
-	isThemeToken,
-	type ThemeConfig,
-	type ThemePreference,
-	themeModes,
-	themeTokens,
+	type ColorScheme,
+	colorSchemes,
+	type ThemeOverrides,
 } from "./theme.ts";
+import {
+	defaultThemeName,
+	isThemeName,
+	parseThemeColors,
+} from "./theme-files.ts";
 
 export type Placement = Readonly<Record<string, readonly string[]>>;
 
@@ -32,7 +35,9 @@ export type Config = {
 	modules: Readonly<Record<string, ModuleSettings>>;
 	extensions: Readonly<Record<string, { enabled?: boolean }>>;
 	keybindings: Keybindings;
-	theme: ThemeConfig;
+	theme: string;
+	colorScheme: ColorScheme;
+	themeOverrides: ThemeOverrides;
 	animations: boolean;
 };
 
@@ -127,7 +132,9 @@ export const defaultConfig: Omit<Config, "keybindings"> & {
 	},
 	modules: {},
 	extensions: {},
-	theme: { mode: "auto" },
+	theme: defaultThemeName,
+	colorScheme: "auto",
+	themeOverrides: {},
 	animations: true,
 	keybindings: {
 		"focus.next": "tab",
@@ -160,6 +167,8 @@ const topLevelKeys = [
 	"extensions",
 	"keybindings",
 	"theme",
+	"colorScheme",
+	"themeOverrides",
 	"animations",
 ];
 
@@ -198,7 +207,7 @@ export function loadConfig(path: string): Config {
 		),
 		keybindings:
 			user.keybindings === undefined ? {} : parseKeybindings(user.keybindings),
-		theme: parseTheme(mergeObjects(defaultConfig.theme, user.theme)),
+		...parseAppearance(user),
 		animations: boolean(
 			user.animations ?? defaultConfig.animations,
 			"animations",
@@ -226,7 +235,8 @@ function parseExtensions(value: unknown): Config["extensions"] {
 }
 
 export type GlobalSettingChange =
-	| { key: "theme.mode"; value: ThemePreference }
+	| { key: "theme"; value: string }
+	| { key: "colorScheme"; value: ColorScheme }
 	| { key: "animations"; value: boolean };
 
 function readPersonalConfig(path: string) {
@@ -298,12 +308,19 @@ export function saveExtensionSettings(
 
 export function saveGlobalSetting(path: string, change: GlobalSettingChange) {
 	const config = readPersonalConfig(path);
-	if (change.key === "theme.mode") {
-		const theme = "theme" in config ? object(config.theme, "theme") : {};
-		writeJson(path, { ...config, theme: { ...theme, mode: change.value } }, 2);
-	} else {
-		writeJson(path, { ...config, animations: change.value }, 2);
+	const legacy = change.key === "animations" ? undefined : legacyTheme(config);
+	if (legacy) {
+		delete config.theme;
+		if (legacy.mode !== undefined && !("colorScheme" in config))
+			config.colorScheme = legacy.mode;
+		if (Object.keys(legacy.overrides).length > 0) {
+			config.themeOverrides = {
+				...legacy.overrides,
+				...object(config.themeOverrides ?? {}, "themeOverrides"),
+			};
+		}
 	}
+	writeJson(path, { ...config, [change.key]: change.value }, 2);
 }
 
 function readKeybindingConfig(path: string) {
@@ -649,29 +666,49 @@ export function parseKeybindings(value: unknown): Keybindings {
 	);
 }
 
-function parseTheme(value: unknown): ThemeConfig {
-	const { mode, ...overrides } = object(value, "theme");
-	const preference = themeModes.find((choice) => choice === mode);
-	if (!preference)
-		throw fieldError("theme.mode", `expected one of ${themeModes.join(", ")}`);
+function legacyTheme(config: Fields) {
+	if (!isObject(config.theme)) return undefined;
+	const { mode, ...overrides } = config.theme;
+	return { mode, overrides };
+}
+
+function parseColorScheme(value: unknown, path: string): ColorScheme {
+	const scheme = colorSchemes.find((choice) => choice === value);
+	if (scheme === undefined)
+		throw fieldError(path, `expected one of ${colorSchemes.join(", ")}`);
+	return scheme;
+}
+
+function parseAppearance(
+	user: Fields,
+): Pick<Config, "theme" | "colorScheme" | "themeOverrides"> {
+	const legacy = legacyTheme(user);
+	const theme =
+		legacy || user.theme === undefined ? defaultConfig.theme : user.theme;
+	if (!isThemeName(theme))
+		throw fieldError(
+			"theme",
+			'expected a theme name like "default" or "solarized"',
+		);
+	const scheme =
+		legacy?.mode === undefined
+			? defaultConfig.colorScheme
+			: parseColorScheme(legacy.mode, "theme.mode");
 	return {
-		...Object.fromEntries(
-			Object.entries(overrides).map(([name, color]) => {
-				const path = `theme.${name}`;
-				if (!isThemeToken(name)) {
-					throw fieldError(path, `expected one of ${themeTokens.join(", ")}`);
-				}
-				const hex = string(color, path);
-				if (!/^#[0-9a-fA-F]{6}$/.test(hex)) {
-					throw fieldError(
-						path,
-						`expected a color like "#7aa2f7", got ${JSON.stringify(hex)}`,
-					);
-				}
-				return [name, hex];
-			}),
-		),
-		mode: preference,
+		theme,
+		colorScheme:
+			user.colorScheme === undefined
+				? scheme
+				: parseColorScheme(user.colorScheme, "colorScheme"),
+		themeOverrides: {
+			...(legacy && parseThemeColors(legacy.overrides, "theme")),
+			...parseThemeColors(
+				user.themeOverrides === undefined
+					? defaultConfig.themeOverrides
+					: user.themeOverrides,
+				"themeOverrides",
+			),
+		},
 	};
 }
 

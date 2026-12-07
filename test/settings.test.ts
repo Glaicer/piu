@@ -76,7 +76,58 @@ test("/hotkeys opens Settings directly on Hotkeys and /settings still opens Glob
 	expect(global).not.toContain("Focus the next Panel");
 });
 
-test("Settings opens centered and applies a theme without losing other Config keys", async () => {
+test("Settings discovers new themes, applies them live and remembers the selection", async () => {
+	const themeFiles = {
+		"broken.json": "{",
+		"notes.txt": '{"signal":"#111111"}',
+		"default.json": '{"signal":"#111111"}',
+	};
+	const fixture = prepareFixture({ script });
+	try {
+		const options = { script, dir: fixture.dir, themeFiles };
+		{
+			await using piu = await startPiu(options);
+			expect(await openSettings(piu)).toMatch(/Theme +default/);
+			piu.mockInput.pressEscape();
+			await piu.waitForFrame(() => !modalBounds(piu));
+			const themes = join(piu.dir, "themes");
+			writeFileSync(join(themes, "ocean.json"), '{"surface":"#123456"}');
+			await openSettings(piu);
+			piu.mockInput.pressEnter();
+			await piu.waitForFrame(
+				(frame) =>
+					/Theme +ocean/.test(frame) &&
+					/Color scheme +auto/.test(frame) &&
+					span(piu, "esc")?.bg.equals(RGBA.fromHex("#123456")) === true,
+			);
+			piu.mockInput.pressKey("ARROW_DOWN");
+			piu.mockInput.pressEnter();
+			await piu.waitForFrame(
+				(frame) =>
+					/Theme +ocean/.test(frame) &&
+					/Color scheme +light/.test(frame) &&
+					span(piu, "esc")?.bg.equals(RGBA.fromHex("#123456")) === true,
+			);
+		}
+		const file = join(fixture.dir, "config.json");
+		const saved = JSON.parse(readFileSync(file, "utf8"));
+		expect(saved).toMatchObject({ theme: "ocean", colorScheme: "light" });
+		await using piu = await startPiu({ ...options, config: saved });
+		expect(await openSettings(piu)).toMatch(/Theme +ocean/);
+		await clickText(piu, "Theme");
+		await piu.waitForFrame(
+			(frame) =>
+				/Theme +default/.test(frame) &&
+				/Color scheme +light/.test(frame) &&
+				span(piu, "esc")?.bg.equals(RGBA.fromHex("#ffffff")) === true,
+		);
+		expect(JSON.parse(readFileSync(file, "utf8")).theme).toBe("default");
+	} finally {
+		fixture.removeDir();
+	}
+});
+
+test("Settings opens centered and applies a color scheme without losing other Config keys", async () => {
 	await using piu = await startPiu({
 		script,
 		width: 120,
@@ -99,6 +150,7 @@ test("Settings opens centered and applies a theme without losing other Config ke
 		theme: { ...before.theme, muted: "#abcdef" },
 	};
 	writeFileSync(file, JSON.stringify(edited));
+	piu.mockInput.pressKey("ARROW_DOWN");
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame(() => {
 		const global = span(piu, "Global");
@@ -109,11 +161,13 @@ test("Settings opens centered and applies a theme without losing other Config ke
 		);
 	});
 	const saved = readFileSync(file, "utf8");
+	const { theme: themeOverrides, ...unrelated } = edited;
 	expect(JSON.parse(saved)).toEqual({
-		...edited,
-		theme: { accent: "#123456", muted: "#abcdef", mode: "light" },
+		...unrelated,
+		colorScheme: "light",
+		themeOverrides,
 	});
-	expect(saved).toContain('\n  "theme": {');
+	expect(saved).toContain('\n  "colorScheme": "light"');
 	piu.reportTerminalBackground("light");
 	piu.reportTerminalBackground("dark");
 	piu.mockInput.pressEscape();
@@ -123,12 +177,13 @@ test("Settings opens centered and applies a theme without losing other Config ke
 			piu.renderer.getCursorState().color.equals(RGBA.fromHex("#e10600")),
 	);
 	await openSettings(piu);
+	piu.mockInput.pressKey("ARROW_DOWN");
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame(
 		() => span(piu, "esc")?.bg.equals(RGBA.fromHex("#121212")) === true,
 	);
 	piu.mockInput.pressEnter();
-	await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+	await piu.waitForFrame((frame) => /Color scheme +auto/.test(frame));
 	piu.reportTerminalBackground("light");
 	await piu.waitForFrame(
 		() => span(piu, "esc")?.bg.equals(RGBA.fromHex("#ffffff")) === true,
@@ -174,10 +229,10 @@ test("Settings applies a change in memory and reports it when the Config cannot 
 	await openSettings(piu);
 	const file = join(piu.dir, "config.json");
 	writeFileSync(file, "{ broken\n");
-	await clickText(piu, "Theme");
+	await clickText(piu, "Color scheme");
 	await piu.waitForFrame(
 		(frame) =>
-			/Theme +light/.test(frame) &&
+			/Color scheme +light/.test(frame) &&
 			frame.includes("Could not save Settings") &&
 			span(piu, "esc")?.bg.equals(RGBA.fromHex("#ffffff")) === true,
 	);
@@ -189,10 +244,11 @@ test("Settings creates a missing personal Config without copying defaults", asyn
 	await openSettings(piu);
 	const file = join(piu.dir, "config.json");
 	unlinkSync(file);
+	piu.mockInput.pressKey("ARROW_DOWN");
 	piu.mockInput.pressEnter();
-	await piu.waitForFrame((frame) => /Theme +light/.test(frame));
+	await piu.waitForFrame((frame) => /Color scheme +light/.test(frame));
 	expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-		theme: { mode: "light" },
+		colorScheme: "light",
 	});
 });
 
@@ -223,7 +279,7 @@ test("a loaded personal Extension tab opens by click and its content scrolls und
 			!frame.includes("profile row 01"),
 	);
 	await clickText(piu, "Global");
-	await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+	await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 });
 
 test("Ctrl+PageUp and Ctrl+PageDown switch tabs without stealing cursor and word movement", async () => {
@@ -244,7 +300,7 @@ test("Ctrl+PageUp and Ctrl+PageDown switch tabs without stealing cursor and word
 	piu.mockInput.pressKey("\x1b[5;5~");
 	piu.mockInput.pressKey("\x1b[5;5~");
 	piu.mockInput.pressKey("\x1b[5;5~");
-	await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+	await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 });
 
 test("the tab strip scrolls sideways to make off-screen tabs clickable", async () => {
@@ -312,6 +368,7 @@ test("disabling block animations saves the setting and immediately reveals Think
 	});
 	await openSettings(piu);
 	piu.mockInput.pressKey("ARROW_DOWN");
+	piu.mockInput.pressKey("ARROW_DOWN");
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame((frame) => /Animations +off/.test(frame));
 	const saved = readFileSync(join(piu.dir, "config.json"), "utf8");
@@ -335,7 +392,7 @@ test("the launcher reloads Global settings on Restart", async () => {
 		await piu.waitForText("faux-1");
 		piu.submit("/settings");
 		await piu.waitForText("Animations");
-		piu.type("\r\x1b[B\r");
+		piu.type("\x1b[B\r\x1b[B\r");
 		await piu.waitForText("off");
 		piu.type("\x1b[27u");
 		const beforeRestart = piu.mark();
@@ -352,9 +409,11 @@ test("the launcher reloads Global settings on Restart", async () => {
 }, 20000);
 
 for (const mode of ["auto", "light", "dark"] as const) {
-	test(`Config accepts theme.mode: ${mode}`, async () => {
+	test(`legacy theme.mode ${mode} is shown as Color scheme`, async () => {
 		await using piu = await startPiu({ script, config: { theme: { mode } } });
-		expect(await openSettings(piu)).toMatch(new RegExp(`Theme +${mode}`));
+		expect(await openSettings(piu)).toMatch(
+			new RegExp(`Color scheme +${mode}`),
+		);
 	});
 }
 
@@ -362,4 +421,10 @@ test("an invalid theme mode fails startup with its Config path", async () => {
 	await expect(
 		startPiu({ script, config: { theme: { mode: "sepia" } } }),
 	).rejects.toThrow("theme.mode");
+});
+
+test("an invalid color scheme fails startup with its Config path", async () => {
+	await expect(
+		startPiu({ script, config: { colorScheme: "sepia" } }),
+	).rejects.toThrow("colorScheme");
 });

@@ -38,9 +38,8 @@ export type Theme = Readonly<Record<ThemeToken, string>>;
 
 export type ThemeOverrides = Readonly<Partial<Record<ThemeToken, string>>>;
 
-export const themeModes = ["auto", "light", "dark"] as const;
-export type ThemePreference = (typeof themeModes)[number];
-export type ThemeConfig = ThemeOverrides & { mode: ThemePreference };
+export const colorSchemes = ["auto", "light", "dark"] as const;
+export type ColorScheme = (typeof colorSchemes)[number];
 
 export const darkTheme: Theme = {
 	text: "#ececec",
@@ -102,15 +101,15 @@ const builtIn: Readonly<Record<ThemeMode, Theme>> = {
 // why: the store keeps one object identity, so a Module reads `theme.accent` inside its JSX and follows a terminal that changes its background mid-session.
 export function createTheme(
 	renderer: CliRenderer,
-	overrides: ThemeOverrides,
-	preference: Accessor<ThemePreference>,
+	colors: Accessor<ThemeOverrides>,
+	colorScheme: Accessor<ColorScheme>,
 ): Theme {
 	const [terminalMode, follow] = createSignal(renderer.themeMode ?? "dark");
 	const resolve = (): Theme => {
-		const mode = preference();
+		const scheme = colorScheme();
 		return {
-			...builtIn[mode === "auto" ? terminalMode() : mode],
-			...overrides,
+			...builtIn[scheme === "auto" ? terminalMode() : scheme],
+			...colors(),
 		};
 	};
 	const [theme, setTheme] = createStore(resolve());

@@ -80,7 +80,8 @@ import { restartArgs } from "./restart.ts";
 import { createSettings } from "./settings.tsx";
 import { StartupError } from "./startup-error.ts";
 import { terminalActions } from "./terminal-actions.ts";
-import { createTheme } from "./theme.ts";
+import { createTheme, type ThemeOverrides } from "./theme.ts";
+import { defaultThemeName, readTheme, readThemes } from "./theme-files.ts";
 import { createToasts, ToastLayer } from "./toast.tsx";
 
 export type ExitRequest = { readonly restartArgs?: readonly string[] };
@@ -101,6 +102,11 @@ export async function createApp(options: {
 	const cwd = options.cwd ?? process.cwd();
 	const home = piuHome();
 	const config = loadConfig(join(home, "config.json"));
+	const themesDir = join(home, "themes");
+	const colors =
+		config.theme === defaultThemeName
+			? config.themeOverrides
+			: readTheme(themesDir, config.theme);
 	const env = { ...process.env, ...options.env };
 	const folders = findExtensions([builtinDir, join(home, "extensions")]);
 	const placement = await resolvePlacement(config, folders);
@@ -137,6 +143,8 @@ export async function createApp(options: {
 	return () => (
 		<App
 			config={config}
+			colors={colors}
+			themesDir={themesDir}
 			startupLease={startupLease}
 			cliArgs={options.args}
 			args={[...piExtensions.flatMap((path) => ["-e", path]), ...options.args]}
@@ -284,6 +292,8 @@ async function prepareKeybindings(
 
 function App(props: {
 	config: Config;
+	colors: ThemeOverrides;
+	themesDir: string;
 	cliArgs: string[];
 	args: string[];
 	exit: (request: ExitRequest) => void;
@@ -304,7 +314,6 @@ function App(props: {
 	startupLease: InstallLease | undefined;
 }) {
 	const renderer = useRenderer();
-	const { mode, ...overrides } = props.config.theme;
 	const toasts = createToasts(renderer.clock);
 	const modals = createModals();
 	const catalog = props.keybindings.actions;
@@ -328,7 +337,10 @@ function App(props: {
 	const settings = createSettings({
 		path,
 		clock: renderer.clock,
-		mode,
+		theme: { name: props.config.theme, colors: props.colors },
+		colorScheme: props.config.colorScheme,
+		defaultColors: props.config.themeOverrides,
+		readThemes: () => readThemes(props.themesDir),
 		animations: props.config.animations,
 		tabs: props.settingsTabs,
 		keybindings,
@@ -371,7 +383,7 @@ function App(props: {
 		},
 		notify: (message) => toasts.show(message, "error"),
 	});
-	const theme = createTheme(renderer, overrides, settings.mode);
+	const theme = createTheme(renderer, settings.colors, settings.colorScheme);
 	const animate = createAnimate(renderer, props.motion);
 	const instant = createAnimate(renderer, false);
 	onCleanup(toasts.dispose);

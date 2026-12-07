@@ -81,6 +81,43 @@ test("a terminal reporting a light background gets the light tokens", async () =
 	expect(span?.bg.equals(RGBA.fromHex(lightTheme.raised))).toBe(true);
 });
 
+test("a configured theme from ~/.piu patches the active color scheme", async () => {
+	await using piu = await startPiu({
+		script: { replies: ["ok"] },
+		homeFromHomeDir: true,
+		terminalBackground: "dark",
+		config: { theme: "light", colorScheme: "auto" },
+		themeFiles: { "light.json": '{"text":"#cafe42"}' },
+	});
+	const span = await userEcho(piu);
+	expect(fgIs(span, "#cafe42") && bgIs(span, darkTheme.raised)).toBe(true);
+	piu.reportTerminalBackground("light");
+	await piu.waitForFrame(() => {
+		const span = spanAt(spansOf(piu), "Hi");
+		return fgIs(span, "#cafe42") && bgIs(span, lightTheme.raised);
+	});
+});
+
+test.each([
+	[{}, /missing\.json.*not found/],
+	[{ "missing.json": "{" }, /missing\.json.*SyntaxError/],
+	[{ "missing.json": '{"acent":"#123456"}' }, /missing\.json.*acent/],
+	[{ "missing.json": '{"accent":"blue"}' }, /missing\.json.*accent/],
+])(
+	"a selected invalid or missing theme identifies its file",
+	async (themeFiles, error) => {
+		await expect(
+			startPiu({ script: none, config: { theme: "missing" }, themeFiles }),
+		).rejects.toThrow(error);
+	},
+);
+
+test("a configured theme must name a file inside the themes directory", async () => {
+	await expect(
+		startPiu({ script: none, config: { theme: "../config" } }),
+	).rejects.toThrow(/theme.*expected a theme name/);
+});
+
 test("a terminal that changes its background mid-session switches the tokens", async () => {
 	await using piu = await startPiu({
 		script: { replies: ["ok"] },

@@ -426,6 +426,7 @@ export type FixtureOptions = {
 	dir?: string;
 	config?: unknown;
 	extensions?: string;
+	themeFiles?: Record<string, string>;
 	homeFromHomeDir?: boolean;
 };
 
@@ -488,6 +489,12 @@ export function prepareFixture(options: FixtureOptions) {
 	mkdirSync(home, { recursive: true });
 	if (options.extensions) {
 		cpSync(options.extensions, join(home, "extensions"), { recursive: true });
+	}
+	if (options.themeFiles) {
+		const themes = join(home, "themes");
+		mkdirSync(themes, { recursive: true });
+		for (const [name, contents] of Object.entries(options.themeFiles))
+			writeFileSync(join(themes, name), contents);
 	}
 	writeFileSync(
 		join(home, "config.json"),

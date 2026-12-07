@@ -71,7 +71,7 @@ test("Extensions is the second built-in Settings tab", async () => {
 	await using piu = await startPiu({ script, config: minimal, height: 32 });
 	const global = await openSettings(piu);
 	expect(global).toMatch(/Global +Extensions +Hotkeys/);
-	expect(global).toMatch(/Theme +auto/);
+	expect(global).toMatch(/Theme +default/);
 	piu.mockInput.pressKey("\x1b[6;5~");
 	await piu.waitForFrame(
 		(frame) => frame.includes("Interface") && frame.includes("builtin:mcp"),
@@ -229,7 +229,7 @@ test("Interface separates built-in and external extensions without repeating the
 			}),
 		);
 		piu.mockInput.pressKey("\x1b[5;5~");
-		await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+		await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 		piu.mockInput.pressKey("\x1b[6;5~");
 		const fromPackage = modalText(
 			piu,
@@ -254,7 +254,7 @@ test("Opening Extensions discovers a new file without running it or restarting t
 	const before = readFileSync(log, "utf8");
 	await openExtensions(piu, (frame) => frame.includes("builtin:mcp"));
 	piu.mockInput.pressKey("\x1b[5;5~");
-	await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+	await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 	const marker = join(piu.dir, "marker.txt");
 	mkdirSync(join(piu.dir, "agent", "extensions"), { recursive: true });
 	writeFileSync(
@@ -348,7 +348,7 @@ test("The Extensions list scrolls below fixed tabs and resets on tab switch", as
 	expect(scrollbox?.scrollTop).toBeGreaterThan(0);
 	expect(scrollbox?.verticalScrollBar.visible).toBe(true);
 	piu.mockInput.pressKey("\x1b[5;5~");
-	await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+	await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 	piu.mockInput.pressKey("\x1b[6;5~");
 	const reset = await piu.waitForFrame(
 		(frame) =>
@@ -477,7 +477,7 @@ test("Agentic lists one row for a package reached through a symlink", async () =
 			}),
 		);
 		piu.mockInput.pressKey("\x1b[5;5~");
-		await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+		await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 		piu.mockInput.pressKey("\x1b[6;5~");
 		expect(one(await waitForExtensions(piu, one))).toBe(true);
 		expect(await selectExtension(piu, "extensions/keep")).toMatch(enabled);
@@ -548,7 +548,7 @@ test("Agentic keeps extensions from a later package when an earlier one does not
 		}),
 	);
 	piu.mockInput.pressKey("\x1b[5;5~");
-	await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+	await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 	piu.mockInput.pressKey("\x1b[6;5~");
 	expect(one(await waitForExtensions(piu, one))).toBe(true);
 	expect(await selectExtension(piu, "extensions/keep")).toMatch(
@@ -599,7 +599,7 @@ test("Agentic filters a package manifest before collapsing symlinked directories
 		}),
 	);
 	piu.mockInput.pressKey("\x1b[5;5~");
-	await piu.waitForFrame((frame) => /Theme +auto/.test(frame));
+	await piu.waitForFrame((frame) => /Theme +default/.test(frame));
 	piu.mockInput.pressKey("\x1b[6;5~");
 	const reopened = await waitForExtensions(piu, (view) =>
 		listed(view, "real-dir/index"),
