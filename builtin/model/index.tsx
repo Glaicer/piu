@@ -5,7 +5,14 @@ import {
 	RenderableEvents,
 	TextAttributes,
 } from "@opentui/core";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	onMount,
+	Show,
+} from "solid-js";
 import { modalFrameRows } from "../../src/layout.tsx";
 import { moduleModal } from "../../src/modal.tsx";
 import { sameModel } from "../../src/model.ts";
@@ -27,7 +34,11 @@ function shortLevel(level: ThinkingLevel) {
 	return level === "minimal" ? "min" : level === "medium" ? "med" : level;
 }
 
-function ModelPicker(props: { context: CommandContext; close(): void }) {
+function ModelPicker(props: {
+	context: CommandContext;
+	focusEffort: boolean;
+	close(): void;
+}) {
 	const { pi, theme, actions, modelFavorites } = props.context;
 	const [tab, setTab] = createSignal<ModelTab>(
 		pi.models.some(modelFavorites.has) ? "Favorites" : "All",
@@ -150,6 +161,9 @@ function ModelPicker(props: { context: CommandContext; close(): void }) {
 	});
 	createEffect(() => {
 		if (adjusting() && !canAdjust()) list.focus();
+	});
+	onMount(() => {
+		if (props.focusEffort && canAdjust()) slider.focus();
 	});
 	return (
 		<box flexDirection="column" height={HEIGHT}>
@@ -363,13 +377,19 @@ function ModelPicker(props: { context: CommandContext; close(): void }) {
 	);
 }
 
-function openModelPicker(context: CommandContext) {
+function openModelPicker(context: CommandContext, focusEffort = false) {
 	const close = context.actions.openModal(
 		moduleModal(
 			{
 				id: "model-picker",
 				title: "Models",
-				render: () => <ModelPicker context={context} close={() => close()} />,
+				render: () => (
+					<ModelPicker
+						context={context}
+						focusEffort={focusEffort}
+						close={() => close()}
+					/>
+				),
 			},
 			{ width: WIDTH, height: HEIGHT + modalFrameRows },
 		),
@@ -425,7 +445,8 @@ export default {
 			name: "model",
 			description: "Switch the model",
 			takesArguments: false,
-			run: (context) => openModelPicker(context),
+			run: (context, _args, source) =>
+				openModelPicker(context, source === "shortcut"),
 		},
 		{
 			name: "reasoning",

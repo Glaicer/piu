@@ -148,6 +148,32 @@ test("the configured model shortcut opens the searchable model Modal", async () 
 	);
 });
 
+test("Ctrl+M focuses reasoning effort instead of switching model tabs", async () => {
+	await using piu = await startPiu({
+		script: none,
+		args: ["--model", "faux/faux-2", "--thinking", "off"],
+		config: { keybindings: { "command.model": ["ctrl+l", "ctrl+m"] } },
+	});
+	await piu.waitForFrame((f) => f.includes("faux-2 · no reasoning"));
+
+	piu.mockInput.pressKey("m", { ctrl: true });
+	const opened = await piu.waitForFrame(
+		(f) => f.includes("☆ faux-1") && f.includes("[x]────[ ]────[ ]"),
+	);
+	expect(opened).toContain("←/→ effort");
+
+	piu.mockInput.pressArrow("right");
+	const raised = await piu.waitForFrame((f) => f.includes("[ ]────[x]────[ ]"));
+	expect(raised).toContain("☆ faux-1");
+	piu.mockInput.pressArrow("left");
+	await piu.waitForFrame((f) => f.includes("[x]────[ ]────[ ]"));
+	piu.mockInput.pressArrow("right");
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame(
+		(f) => !f.includes("Reasoning effort") && f.includes("faux-2 · minimal"),
+	);
+});
+
 test("the search query remains when switching model tabs", async () => {
 	await using piu = await start();
 	await clickText(piu, "faux-1");

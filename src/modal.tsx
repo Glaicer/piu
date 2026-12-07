@@ -1,4 +1,9 @@
-import { type BoxRenderable, type KeyEvent, RGBA } from "@opentui/core";
+import {
+	type BoxRenderable,
+	type KeyEvent,
+	type Renderable,
+	RGBA,
+} from "@opentui/core";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/solid";
 import { createSignal, For, onCleanup } from "solid-js";
 import { contains, keepFocus } from "./focus.ts";
@@ -114,6 +119,11 @@ export function ModalLayer(props: { modals: Modals; context: SharedContext }) {
 	);
 }
 
+function disableSelection(renderable: Renderable) {
+	if (renderable.selectable) renderable.selectable = false;
+	for (const child of renderable.getChildren()) disableSelection(child);
+}
+
 function ModalView(props: {
 	entry: Entry;
 	index: number;
@@ -123,6 +133,7 @@ function ModalView(props: {
 	const renderer = useRenderer();
 	const request = props.entry.request;
 	const previous = renderer.currentFocusedRenderable;
+	renderer.clearSelection();
 	let restored = false;
 	const restoreFocus = () => {
 		if (restored) return;
@@ -154,6 +165,8 @@ function ModalView(props: {
 				id={`${modalIdPrefix}${props.index}`}
 				ref={(element: BoxRenderable) => {
 					props.entry.element = element;
+					// why: selection starts before mouse handlers, and Modal contents can change after mounting.
+					element.onLifecyclePass = () => disableSelection(element);
 				}}
 				{...placed}
 				width={request.width}

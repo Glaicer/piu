@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { startPiu, working } from "./harness.ts";
+import { openSettings, startPiu, working } from "./harness.ts";
 
 const REPLY = "hello selectable world";
 
@@ -23,6 +23,27 @@ test("dragging over chat text copies exactly the dragged text", async () => {
 	expect(piu.copied.map((write) => write.text)).toEqual(["hello"]);
 	expect(piu.copied[0]?.options.destination).toBe("best-available");
 });
+
+test.each(["Settings", "Models"])(
+	"%s does not select or copy dragged text",
+	async (modal) => {
+		await using piu = await startPiu({ script: { replies: [] } });
+		if (modal === "Settings") {
+			await openSettings(piu);
+		} else {
+			await piu.waitForFrame((f) => f.includes("faux-1"));
+			piu.mockInput.pressKey("l", { ctrl: true });
+		}
+		const label = modal === "Settings" ? "Animations" : "faux-2";
+		const frame = await piu.waitForFrame((f) => f.includes(label));
+		const rows = frame.split("\n");
+		const y = rows.findIndex((line) => line.includes(label));
+		const x = rows[y]?.indexOf(label) ?? -1;
+		await piu.mockMouse.drag(x, y, x + label.length - 1, y);
+		expect(piu.renderer.hasSelection).toBe(false);
+		expect(piu.copied).toEqual([]);
+	},
+);
 
 test("a successful copy says so in a Toast", async () => {
 	const { piu, row, column } = await chatWithReply();
