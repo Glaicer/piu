@@ -152,6 +152,31 @@ test("a prompt template in a queued message ends as one expanded message with no
 	expect(lines(started, "/greet Ann")).toHaveLength(0);
 });
 
+test("resending a restored inline skill request does not expand the skill twice", async () => {
+	using block = blocker();
+	await using piu = await startBlocked(["Got {lastUser}"], block, {
+		extraBackendArgs: [
+			"--skill",
+			join(import.meta.dir, "fixtures/skills/review-notes/SKILL.md"),
+		],
+		height: 40,
+	});
+
+	const request = "Use /skill:review-notes here";
+	await send(piu, request, { alt: true });
+	await piu.waitForFrame((f) =>
+		lines(f, request).some((line) => line.includes("follow-up")),
+	);
+	piu.mockInput.pressEscape();
+	await piu.waitForFrame((f) => inputArea(f).includes(request) && !working(f));
+
+	piu.mockInput.pressEnter();
+	const answered = await piu.waitForFrame(
+		(f) => lines(f, "Got ").length > 0 && !working(f),
+	);
+	expect(lines(answered, "Private fixture instructions.")).toHaveLength(1);
+});
+
 test("a message the Backend refuses leaves the chat, shows the error and goes back to the input", async () => {
 	await using piu = await startPiu({
 		script: {

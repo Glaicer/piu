@@ -18,22 +18,24 @@ async function send(piu: Piu, text: string) {
 
 const agentPanel = (frame: string) => panelText(frame, 10, 0);
 
-test("/new clears the agent Panel, and the next prompt starts a fresh conversation", async () => {
-	await using piu = await startPiu({
-		script: { replies: ["Seen {messages} {lastUser}"] },
-	});
-	await send(piu, "hello");
-	await piu.waitForFrame((f) => agentPanel(f).includes('Seen 1 "hello"'));
+test.each(["/new", "/clear"])(
+	"%s clears the agent Panel, and the next prompt starts a fresh conversation",
+	async (command) => {
+		await using piu = await startPiu({
+			script: { replies: ["Seen {messages} {lastUser}"] },
+		});
+		await send(piu, "hello");
+		await piu.waitForFrame(
+			(f) => !working(f) && agentPanel(f).includes('Seen 1 "hello"'),
+		);
 
-	await send(piu, "/new");
-	const cleared = await piu.waitForFrame(
-		(f) => !agentPanel(f).includes('Seen 1 "hello"'),
-	);
-	expect(agentPanel(cleared)).not.toContain("hello");
+		await send(piu, command);
+		await piu.waitForFrame((f) => !agentPanel(f).includes("hello"));
 
-	await send(piu, "again");
-	await piu.waitForFrame((f) => agentPanel(f).includes('Seen 1 "again"'));
-});
+		await send(piu, "again");
+		await piu.waitForFrame((f) => agentPanel(f).includes('Seen 1 "again"'));
+	},
+);
 
 test("/new keeps the selected model and reasoning for the fresh conversation", async () => {
 	await using piu = await startPiu({
@@ -355,14 +357,14 @@ test("/resume with no saved sessions says so in a Toast", async () => {
 	await piu.waitForFrame((f) => f.includes("No saved sessions"));
 });
 
-test("/ autocomplete lists the four session commands", async () => {
+test("/ autocomplete lists the session commands", async () => {
 	await using piu = await startPiu({ script: { replies: [] } });
 
 	await piu.mockInput.typeText("/");
 
 	// why: the list is drawn from the prompt's text column, so the leftmost cell is whichever Panel border sits under it.
 	await piu.waitForFrame((f) =>
-		["/new", "/resume", "/tree", "/compact"].every((name) =>
+		["/new", "/clear", "/resume", "/tree", "/compact"].every((name) =>
 			f.split("\n").some((line) => line.slice(1).startsWith(` ${name} `)),
 		),
 	);

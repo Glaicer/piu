@@ -1,7 +1,7 @@
 import type { BoundCommand } from "../../src/module.ts";
 
 export type Trigger = {
-	readonly kind: "slash" | "file" | "path";
+	readonly kind: "slash" | "skill" | "file" | "path";
 	readonly query: string;
 };
 
@@ -15,6 +15,10 @@ export type Entry = {
 export function findTrigger(before: string): Trigger | undefined {
 	if (before.startsWith("/") && !/\s/.test(before)) {
 		return { kind: "slash", query: before.slice(1) };
+	}
+	const skill = /\s\/([^\s/]*)$/.exec(before);
+	if (skill?.[1] !== undefined && !before.trimStart().startsWith("!")) {
+		return { kind: "skill", query: skill[1] };
 	}
 	const file = /(?:^|\s)@(\S*)$/.exec(before);
 	if (file?.[1] !== undefined) return { kind: "file", query: file[1] };

@@ -31,13 +31,16 @@ async function resume(context: CommandContext) {
 	openResumePicker(context, sessions);
 }
 
+const newSessionCommand: Command = {
+	name: "new",
+	description: "Start a new session",
+	takesArguments: false,
+	run: ({ actions }) => void actions.newSession(),
+};
+
 export const sessionCommands: readonly Command[] = [
-	{
-		name: "new",
-		description: "Start a new session",
-		takesArguments: false,
-		run: ({ actions }) => void actions.newSession(),
-	},
+	newSessionCommand,
+	{ ...newSessionCommand, name: "clear", description: "Alias for /new" },
 	{
 		name: "resume",
 		description: "Resume another session",

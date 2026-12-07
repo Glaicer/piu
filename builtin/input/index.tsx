@@ -260,39 +260,38 @@ function Prompt(props: { context: ModuleContext }) {
 				insert: `${prefix}${path} `,
 			}));
 		}
-		if (current?.kind !== "slash") return [];
-		const commands = [
-			...Array.from(appCommands, ([name, command]) => ({
-				name,
-				description:
-					name === command.name
-						? command.description
-						: `Alias for /${command.name}`,
-			})),
-			...props.context.pi.commands.filter(
-				(command) => !appCommands.has(command.name),
-			),
-		];
+		if (!current) return [];
+		const commands =
+			current.kind === "skill"
+				? pi.commands.filter(({ source }) => source === "skill")
+				: [
+						...Array.from(appCommands, ([name, command]) => ({
+							name,
+							description:
+								name === command.name
+									? command.description
+									: `Alias for /${command.name}`,
+						})),
+						...pi.commands.filter((command) => !appCommands.has(command.name)),
+					];
 		// why: get_commands reports no argument hint, so only an app command can be known to take none.
 		return narrow(commands, current.query, (command) => command.name).map(
 			(command) => ({
 				label: `/${command.name}`,
 				detail: command.description,
 				insert: `/${command.name} `,
-				command: appCommands.get(command.name),
+				command:
+					current.kind === "slash" ? appCommands.get(command.name) : undefined,
 			}),
 		);
 	});
 	const open = () => !dismissed() && entries().length > 0;
 	props.context.holdFocusKeys(open);
 	createEffect(
-		on(
-			() => trigger()?.query,
-			() => {
-				setSelected(0);
-				setWindowStart(0);
-			},
-		),
+		on([() => trigger()?.kind, () => trigger()?.query], () => {
+			setSelected(0);
+			setWindowStart(0);
+		}),
 	);
 	createEffect(() => {
 		if (!trigger()) setDismissed(false);
@@ -326,7 +325,7 @@ function Prompt(props: { context: ModuleContext }) {
 		const current = trigger();
 		if (!field || !current) return;
 		const prefix =
-			current.kind === "slash" ? "/" : current.kind === "file" ? "@" : "./";
+			current.kind === "file" ? "@" : current.kind === "path" ? "./" : "/";
 		const typed = `${prefix}${current.query}`;
 		const command = entry.command;
 		if (command?.takesArguments === false && field.plainText === typed) {
@@ -336,12 +335,15 @@ function Prompt(props: { context: ModuleContext }) {
 			command.run();
 			return;
 		}
-		const tail = /^\S*/.exec(field.plainText.slice(before().length))?.[0] ?? "";
+		const after = field.plainText.slice(before().length);
+		const tail = /^\S*/.exec(after)?.[0] ?? "";
 		for (const _ of new Intl.Segmenter().segment(tail)) field.deleteChar();
 		for (const _ of new Intl.Segmenter().segment(typed)) {
 			field.deleteCharBackward();
 		}
-		field.insertText(entry.insert);
+		const reuseSpace = current.kind === "skill" && after[tail.length] === " ";
+		field.insertText(reuseSpace ? entry.label : entry.insert);
+		if (reuseSpace) field.moveCursorRight();
 		sync();
 	}
 
@@ -374,13 +376,13 @@ function Prompt(props: { context: ModuleContext }) {
 		) {
 			const entry = list[selected()];
 			if (!entry) return;
-			const typed = before();
-			if (
-				event.name === "return" &&
-				entry.label.toLowerCase() === typed.toLowerCase()
-			) {
-				return;
-			}
+			const current = trigger();
+			const exact =
+				current?.kind === "skill"
+					? entry.label === `/${current.query}` &&
+						!/^\S/.test(field?.plainText.slice(before().length) ?? "")
+					: entry.label.toLowerCase() === before().toLowerCase();
+			if (event.name === "return" && exact) return;
 			event.preventDefault();
 			accept(entry);
 		}

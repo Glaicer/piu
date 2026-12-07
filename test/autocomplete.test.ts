@@ -75,6 +75,55 @@ test("/ lists the Backend's prompt templates and extension commands next to the 
 	expect(frame).toContain("Review the code");
 });
 
+test("inline / completes only skills and sends their instructions with the original request", async () => {
+	await using piu = await startPiu({
+		extraBackendArgs: [
+			"--skill",
+			join(import.meta.dir, "fixtures/skills/review-notes/SKILL.md"),
+		],
+		script: { replies: ["Got {lastUser}"], extensionCommands: ["greet"] },
+		promptTemplates,
+	});
+
+	await piu.mockInput.typeText("日本語  later");
+	for (let i = 0; i < " later".length; i++) piu.mockInput.pressArrow("left");
+	await piu.mockInput.typeText("/");
+	const menu = await piu.waitForFrame((f) =>
+		f.includes("Review notes for the chat test."),
+	);
+	expect(menu).not.toContain("Switch the model");
+	expect(menu).not.toContain("Extension command greet");
+	expect(menu).not.toContain("/review-code");
+
+	await piu.mockInput.typeText("z");
+	const noMatch = await piu.waitForFrame((f) =>
+		inputStartsWith(f, "日本語 /z later"),
+	);
+	expect(noMatch).not.toContain("/skill:review-notes");
+	piu.mockInput.pressBackspace();
+	await piu.mockInput.typeText("notes");
+	await piu.waitForFrame(
+		(f) =>
+			inputStartsWith(f, "日本語 /notes later") &&
+			f.includes("/skill:review-notes"),
+	);
+	piu.mockInput.pressTab();
+	await piu.waitForFrame((f) =>
+		inputStartsWith(f, "日本語 /skill:review-notes later"),
+	);
+
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame((f) => {
+		const chat = agentPanel(f);
+		return (
+			chat.includes("Got ") &&
+			chat.includes(
+				'Private fixture instructions.\\n</skill>\\n\\n日本語 /skill:review-notes later"',
+			)
+		);
+	});
+});
+
 test("typing narrows the list and Enter inserts the chosen entry instead of sending", async () => {
 	await using piu = await startPiu({
 		script: { replies: ["Never asked"], extensionCommands: ["greet"] },
@@ -242,7 +291,8 @@ test("Down moves the selection before Enter runs it", async () => {
 	await using piu = await startPiu({ script: { replies: [] } });
 
 	await piu.mockInput.typeText("/");
-	await piu.waitForFrame((f) => f.includes("Set the reasoning level"));
+	await piu.waitForFrame((f) => f.includes("Resume another session"));
+	piu.mockInput.pressArrow("down");
 	piu.mockInput.pressArrow("down");
 	piu.mockInput.pressEnter();
 
@@ -263,7 +313,7 @@ test("Esc closes the list first and only then aborts the run", async () => {
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame((f) => f.includes("running"));
 
-	await piu.mockInput.typeText("/");
+	await piu.mockInput.typeText("/re");
 	await piu.waitForFrame((f) => f.includes("Set the reasoning level"));
 	piu.mockInput.pressEscape();
 	await piu.waitForFrame((f) => !f.includes("Set the reasoning level"));

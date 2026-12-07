@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import type {
 	JsonAgentSessionEvent,
 	RpcCommand,
+	RpcResponse,
 	RpcSessionState,
 	SessionTreeNode,
 } from "@earendil-works/pi-coding-agent";
@@ -88,10 +89,16 @@ type AvailableModel = ModelInfo & {
 	readonly thinkingLevels: readonly ThinkingLevel[];
 };
 
-export type BackendCommand = {
-	readonly name: string;
-	readonly description?: string;
-};
+type CommandsResponse = Extract<
+	RpcResponse,
+	{ command: "get_commands"; success: true }
+>;
+export type BackendCommand = Readonly<
+	Pick<
+		CommandsResponse["data"]["commands"][number],
+		"name" | "description" | "source"
+	>
+>;
 
 export type SessionTree = {
 	readonly tree: readonly SessionTreeNode[];
@@ -404,7 +411,11 @@ export function createPiState(options: {
 					reconcile(
 						response.data.commands
 							.filter(({ name }) => name !== CONTEXT_USAGE_COMMAND)
-							.map(({ name, description }) => ({ name, description })),
+							.map(({ name, description, source }) => ({
+								name,
+								description,
+								source,
+							})),
 					),
 				);
 			}
@@ -879,6 +890,22 @@ export function createPiState(options: {
 		}
 	}
 
+	function inlineSkillPrompt(text: string) {
+		// why: Pi returns already-expanded skill blocks when the user restores queued input.
+		if (text.startsWith("/") || text.startsWith('<skill name="')) return text;
+
+		// why: Pi expands only a leading /skill command; keep the original request as its arguments.
+		for (const [, name] of text.matchAll(/(?:^|\s)\/(skill:\S+)/g)) {
+			if (
+				state.commands.find((command) => command.name === name)?.source ===
+				"skill"
+			) {
+				return `/${name} ${text}`;
+			}
+		}
+		return text;
+	}
+
 	// why: `prompt` with streamingBehavior starts a run when Pi is idle and queues otherwise, so a message sent in the gap before `agent_start` arrives is not lost; the `steer` and `follow_up` commands would be refused there.
 	function send(
 		text: string,
@@ -894,7 +921,7 @@ export function createPiState(options: {
 			.then(() =>
 				backend.request({
 					type: "prompt",
-					message: text,
+					message: inlineSkillPrompt(text),
 					images,
 					streamingBehavior: mode === "prompt" ? undefined : mode,
 				}),
