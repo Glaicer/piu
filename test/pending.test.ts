@@ -55,10 +55,11 @@ test("a steer sent while a command blocks the run shows at once as queued, then 
 	expect(lines(waiting, "turn left")).toHaveLength(1);
 
 	block.release();
-	const started = await piu.waitForFrame((f) =>
-		lines(f, messageBar("turn left")).some((line) => !line.includes("queued")),
+	const started = await piu.waitForFrame(
+		(f) => lines(f, messageBar("turn left")).length > 0,
 	);
-	expect(lines(started, "turn left")).toHaveLength(1);
+	expect(lines(started, messageBar("turn left"))).toHaveLength(1);
+	expect(agentPanel(started)).not.toContain("turn left  [queued: steering]");
 	await piu.waitForFrame((f) => f.includes('Steered with "turn left"'));
 });
 

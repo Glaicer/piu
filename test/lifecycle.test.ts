@@ -392,7 +392,7 @@ tools: [read]
 ---
 Do the thing.
 `;
-const modeReply = "{lastUser} got |{modeInstructions}| {tools}.";
+const modeReply = "`{lastUser} got |{modeInstructions}| {tools}.`";
 
 function writeModes(
 	fixture: ReturnType<typeof prepareFixture>,
@@ -439,7 +439,7 @@ test("/restart restores the session's agent mode", async () => {
 		const restarted = piu.mark();
 		piu.submit("second");
 		await piu.waitForText(
-			'"second" got |<mode>Do the thing.</mode>| read.',
+			'"second" got |<mode> Do the thing. </mode>| read.',
 			restarted,
 		);
 	} finally {

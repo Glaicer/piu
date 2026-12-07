@@ -40,6 +40,7 @@ export default function (pi: ExtensionAPI) {
 	let dir = "";
 	let counter = 0;
 	let turnActive = false;
+	let closed = false;
 
 	const persist = (job: Job) => {
 		const file = join(dir, `${job.id}.json`);
@@ -48,7 +49,7 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	function deliver(job: Job) {
-		if (!DELIVER || job.delivered) return;
+		if (closed || !DELIVER || job.delivered) return;
 		job.delivered = true;
 		persist(job);
 		pi.sendMessage(
@@ -106,7 +107,8 @@ export default function (pi: ExtensionAPI) {
 					job.exitCode = code;
 					job.signal = signal;
 					job.endedAt = Date.now();
-					persist(job);
+					// why: a killed child can exit after session_shutdown removed its sidecar directory.
+					if (!closed) persist(job);
 					resolve();
 				});
 			}),
@@ -160,6 +162,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_shutdown", async (event) => {
 		if (event.reason === "reload") return;
+		closed = true;
 		for (const job of jobs.values()) {
 			if (job.status !== "running") continue;
 			job.status = "killed";

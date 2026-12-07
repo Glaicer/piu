@@ -6,6 +6,7 @@ import {
 	modalBounds,
 	panelText,
 	startPiu,
+	working,
 } from "./harness.ts";
 
 type Piu = Awaited<ReturnType<typeof startPiu>>;
@@ -118,7 +119,9 @@ test("a prompt sent during /new stays visible while the Backend processes it", a
 		],
 	});
 	await send(piu, "before");
-	await piu.waitForFrame((f) => agentPanel(f).includes('Reply to "before"'));
+	await piu.waitForFrame(
+		(f) => !working(f) && agentPanel(f).includes('Reply to "before"'),
+	);
 	await send(piu, "/new");
 	await send(piu, "after");
 	const frame = await piu.waitForFrame(

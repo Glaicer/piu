@@ -8,6 +8,7 @@ import {
 	onModalFill,
 	panelBoxes,
 	startPiu,
+	working,
 } from "./harness.ts";
 
 const none = { replies: [] };
@@ -235,6 +236,8 @@ const swissReply = [
 	"",
 	"- first with **strong** and `inline` words",
 	"",
+	"[guide](https://example.com)",
+	"",
 	"```ts",
 	"// note",
 	"function greet(name: string): number {",
@@ -265,9 +268,12 @@ async function swissSpans(
 	await piu.mockInput.typeText("Swiss");
 	piu.mockInput.pressEnter();
 	let spans: Span[] = [];
-	await piu.waitForFrame(() => {
+	await piu.waitForFrame((frame) => {
 		spans = spansOf(piu);
 		return (
+			!working(frame) &&
+			frame.includes("guide") &&
+			frame.includes("function greet") &&
 			bold(spanAt(spans, "Plan")) &&
 			bgIs(spanAt(spans, "inline"), theme.code) &&
 			fgIs(spanAt(spans, "42"), theme.warning)
@@ -299,6 +305,9 @@ for (const [mode, theme] of [
 			true,
 		);
 		expect(bold(inline)).toBe(false);
+		const link = spanAt(spans, "guide");
+		expect(fgIs(link, theme.secondary)).toBe(true);
+		expect((link?.attributes ?? 0) & TextAttributes.UNDERLINE).not.toBe(0);
 
 		const keyword = spanAt(spans, "function");
 		expect(fgIs(keyword, theme.text) && bold(keyword)).toBe(true);
@@ -310,6 +319,18 @@ for (const [mode, theme] of [
 		expect(fgIs(spanAt(spans, "+"), theme.muted)).toBe(true);
 		expect(bgIs(keyword, theme.codeBlock)).toBe(true);
 		expect(bgIs(spanAt(spans, "words"), theme.codeBlock)).toBe(false);
+
+		const rows = piu.captureCharFrame().split("\n");
+		const headingColumn = rows
+			.find((row) => row.includes("Plan"))
+			?.indexOf("Plan");
+		const codeRow = rows.findIndex((row) => row.includes("function greet"));
+		expect(rows[codeRow]?.indexOf("function")).toBe((headingColumn ?? -1) + 1);
+		const codeSpans = piu.captureSpans().lines[codeRow]?.spans ?? [];
+		const padding =
+			codeSpans[codeSpans.findIndex((span) => span.text === "function") - 1];
+		expect(padding?.text).toBe(" ");
+		expect(bgIs(padding, theme.codeBlock)).toBe(true);
 	});
 }
 

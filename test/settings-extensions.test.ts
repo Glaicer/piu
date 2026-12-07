@@ -128,8 +128,8 @@ test("Agentic shows user files, filtered installed packages and Pi built-ins", a
 		const view = await openExtensions(piu, (frame) =>
 			rows.every(([name]) => listed(frame, name)),
 		);
-		expect(view).toMatch(/^Agentic\b/mu);
-		expect(view).toContain("Interface");
+		expect(view).toMatch(/^ Agentic\b/mu);
+		expect(view).toMatch(/^ Interface\b/mu);
 		for (const [name, details] of rows)
 			expect(await selectExtension(piu, name)).toMatch(details);
 	} finally {
@@ -203,8 +203,8 @@ test("Interface separates built-in and external extensions without repeating the
 			(frame) =>
 				frame.includes("External extensions") && frame.includes("counter"),
 		);
-		expect(view).toMatch(/^Builtin extensions\b/mu);
-		expect(view).toMatch(/^External extensions\b/mu);
+		expect(view).toMatch(/^ {2}Builtin extensions\b/mu);
+		expect(view).toMatch(/^ {2}External extensions\b/mu);
 		expect(view).not.toContain("pi-extension");
 		const builtinRows = view.slice(
 			view.indexOf("Builtin extensions"),

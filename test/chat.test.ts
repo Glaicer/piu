@@ -3,18 +3,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getTreeSitterClient, RGBA, TextAttributes } from "@opentui/core";
-import { darkTheme } from "../src/theme.ts";
+import { darkTheme, lightTheme } from "../src/theme.ts";
 import { panelText, startPiu, working } from "./harness.ts";
-
-const FAUX_CHARS_PER_TOKEN = 4;
 
 const formatted = [
 	"# Release notes",
 	"",
 	"Some **bold** words and `inline code`.",
 	"",
-	"- first item",
-	"- second item",
+	"- [ ] first item",
+	"- [x] second item",
 	"",
 	"| Name | Value |",
 	"| ---- | ----- |",
@@ -28,15 +26,19 @@ const formatted = [
 ].join("\n");
 
 function isFormatted(frame: string) {
+	const panel = agentPanel(frame);
 	return (
-		frame.includes("Release notes") &&
-		frame.includes("first item") &&
-		frame.includes("second item") &&
-		frame.includes("const answer: number = 42;") &&
-		frame.includes("Done") &&
-		!frame.includes("# ") &&
-		!frame.includes("**") &&
-		!frame.includes("`")
+		panel.includes("Release notes") &&
+		panel.includes("Some bold words and inline code.") &&
+		panel.includes("☐ first item") &&
+		panel.includes("☑ second item") &&
+		/│\s*Name\s*│\s*Value\s*│/.test(panel) &&
+		panel.includes("const answer: number = 42;") &&
+		panel.includes("Done") &&
+		!panel.includes("| ----") &&
+		!panel.includes("# ") &&
+		!panel.includes("**") &&
+		!panel.includes("`")
 	);
 }
 
@@ -48,10 +50,17 @@ function numberedLines(prefix: string, count: number) {
 }
 
 function spyOnHighlights() {
-	const spy = spyOn(getTreeSitterClient(), "highlightOnce");
+	const client = getTreeSitterClient();
+	const whole = spyOn(client, "highlightOnce");
+	const append = spyOn(client, "highlightAppend");
 	return {
-		contents: () => spy.mock.calls.map(([content]) => content),
-		[Symbol.dispose]: () => spy.mockRestore(),
+		whole: () => whole.mock.calls.map(([text]) => text),
+		appends: () =>
+			append.mock.calls.map(([, offset, text]) => ({ offset, text })),
+		[Symbol.dispose]: () => {
+			whole.mockRestore();
+			append.mockRestore();
+		},
 	};
 }
 
@@ -95,12 +104,7 @@ test("a reply with headings, lists, a table and code renders without raw Markdow
 	await piu.mockInput.typeText("Notes");
 	piu.mockInput.pressEnter();
 
-	const frame = await piu.waitForFrame(isFormatted);
-	expect(frame).toContain("Some bold words and inline code.");
-	expect(frame).toContain("first item");
-	expect(frame).toMatch(/│\s*Name\s*│\s*Value\s*│/);
-	expect(frame).not.toContain("| ----");
-	expect(frame).toContain("const answer: number = 42;");
+	await piu.waitForFrame((frame) => !working(frame) && isFormatted(frame));
 });
 
 test("a keyword in a code block is drawn in the keyword colour", async () => {
@@ -124,6 +128,40 @@ test("a keyword in a code block is drawn in the keyword colour", async () => {
 	);
 });
 
+test("a fenced block inside a list appears once and keeps its syntax colours after a theme change", async () => {
+	const line = "const nested = 73;";
+	await using piu = await startPiu({
+		terminalBackground: "dark",
+		script: { replies: [`- An example\n\n  \`\`\`ts\n  ${line}\n  \`\`\``] },
+	});
+	await piu.mockInput.typeText("List code");
+	piu.mockInput.pressEnter();
+
+	const highlighted = (color: string) =>
+		piu
+			.captureSpans()
+			.lines.some((row) =>
+				row.spans.some(
+					(span) => span.text === "73" && span.fg.equals(RGBA.fromHex(color)),
+				),
+			);
+	for (const [mode, theme] of [
+		["dark", darkTheme],
+		["light", lightTheme],
+	] as const) {
+		piu.reportTerminalBackground(mode);
+		const frame = await piu.waitForFrame(
+			(frame) =>
+				!working(frame) &&
+				agentPanel(frame).includes("An example") &&
+				agentPanel(frame).includes(line) &&
+				highlighted(theme.warning),
+		);
+		expect(agentPanel(frame).split(line)).toHaveLength(2);
+		expect(agentPanel(frame)).not.toContain("```");
+	}
+});
+
 test("the final frame of a streamed reply equals the same reply loaded in one chunk from the session", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "piu-session-"));
 	try {
@@ -134,7 +172,9 @@ test("the final frame of a streamed reply equals the same reply loaded in one ch
 		});
 		await streamed.mockInput.typeText("Notes");
 		streamed.mockInput.pressEnter();
-		await streamed.waitForFrame(isFormatted);
+		await streamed.waitForFrame(
+			(frame) => !working(frame) && isFormatted(frame),
+		);
 
 		await using loaded = await startPiu({
 			dir,
@@ -150,67 +190,71 @@ test("the final frame of a streamed reply equals the same reply loaded in one ch
 	}
 });
 
-test("streaming a long reply highlights only the block that changed, never the whole reply", async () => {
-	const paragraphCount = 400;
-	const tokensPerDelta = 4;
-	const charsPerDelta = tokensPerDelta * FAUX_CHARS_PER_TOKEN;
-	const blockSeparator = "\n\n";
-	const passesAfterGrowth = 4;
-	const paragraphs = Array.from(
-		{ length: paragraphCount },
-		(_, index) =>
-			`Paragraph ${String(index).padStart(3, "0")} talks about one small thing at a time.`,
-	);
-	const reply = paragraphs.join(blockSeparator);
-	expect(reply.length).toBeGreaterThan(20_000);
+test("an open fence sends only new code to Tree-sitter as it grows", async () => {
+	const code = Array.from(
+		{ length: 40 },
+		(_, index) => `const value${index} = 'some streamed code';`,
+	).join("\n");
+	const reply = `\`\`\`ts\n${code}\n\`\`\`\n\nAfter the fence`;
 	using highlights = spyOnHighlights();
 	await using piu = await startPiu({
-		script: { replies: [reply], tokenSize: tokensPerDelta },
-	});
-
-	await piu.mockInput.typeText("Go on");
-	piu.mockInput.pressEnter();
-	await piu.waitForFrame(
-		(frame) => frame.includes("Paragraph 399 talks"),
-		20_000,
-	);
-
-	const longestParagraph = Math.max(...paragraphs.map((p) => p.length));
-	const contents = highlights.contents();
-	expect(Math.max(...contents.map((c) => c.length))).toBeLessThanOrEqual(
-		longestParagraph + blockSeparator.length,
-	);
-	const perParagraph = new Map<string, number>();
-	for (const content of contents) {
-		const id = /Paragraph (\d{3})/.exec(content)?.[1];
-		if (id) perParagraph.set(id, (perParagraph.get(id) ?? 0) + 1);
-	}
-	const deltasWhileGrowing = Math.ceil(longestParagraph / charsPerDelta) + 1;
-	expect(Math.max(...perParagraph.values())).toBeLessThanOrEqual(
-		deltasWhileGrowing + passesAfterGrowth,
-	);
-}, 30_000);
-
-const code = "const cached: string = 'highlight me once';";
-const codeReply = `\`\`\`ts\n${code}\n\`\`\`\n\n${"More words after the code. ".repeat(20)}`;
-
-test("a finished code block is highlighted once while later text streams after it", async () => {
-	using highlights = spyOnHighlights();
-	await using piu = await startPiu({
-		script: { replies: [codeReply], tokenSize: 2 },
+		script: { replies: [reply], tokenSize: 8, tokensPerSecond: 250 },
 	});
 
 	await piu.mockInput.typeText("Code");
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame(
-		(frame) => frame.includes("code.") && !frame.includes("```"),
+		(frame) => working(frame) && agentPanel(frame).includes("value24"),
 	);
-	await piu.renderOnce();
+	const appends = highlights.appends();
+	expect(appends.length).toBeGreaterThan(1);
+	let sent = "";
+	for (const { offset, text } of appends) {
+		expect(offset).toBe(sent.length);
+		sent += text;
+	}
+	expect(sent).toContain("const value20");
+	expect(code.startsWith(sent)).toBe(true);
+	expect(highlights.whole()).toEqual([]);
+	await piu.waitForFrame(
+		(frame) => !working(frame) && agentPanel(frame).includes("After the fence"),
+	);
+});
 
-	const codeHighlights = highlights
-		.contents()
-		.filter((content) => content.trim() === code);
-	expect(codeHighlights).toHaveLength(1);
+test("a finished code block is not re-highlighted while later text streams after it", async () => {
+	const code = "const cached: string = 'highlight me once';";
+	const reply = `\`\`\`ts\n${code}\n\`\`\`\n\n${"More prose. ".repeat(60)}\n\nStill going. ${"Further text. ".repeat(60)}Finished.`;
+	using highlights = spyOnHighlights();
+	await using piu = await startPiu({
+		script: { replies: [reply], tokenSize: 24, tokensPerSecond: 250 },
+	});
+
+	await piu.mockInput.typeText("Code");
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame(
+		(frame) =>
+			working(frame) &&
+			agentPanel(frame).includes("More prose.") &&
+			agentPanel(frame).includes(code),
+	);
+	const whole = highlights.whole();
+	const appends = highlights.appends();
+	expect(
+		[...whole, ...appends.map(({ text }) => text)].join("").trimEnd(),
+	).toBe(code);
+	await piu.waitForFrame(
+		(frame) => working(frame) && agentPanel(frame).includes("Still going."),
+	);
+	expect(highlights.whole()).toEqual(whole);
+	expect(highlights.appends()).toEqual(appends);
+	await piu.waitForFrame(
+		(frame) => !working(frame) && agentPanel(frame).includes("Finished."),
+	);
+	// why: OpenTUI can ask for one final whole-block highlight when streaming ends.
+	const finalHighlights = highlights.whole().slice(whole.length);
+	expect(finalHighlights.length).toBeLessThanOrEqual(1);
+	for (const text of finalHighlights) expect(text.trimEnd()).toBe(code);
+	expect(highlights.appends()).toEqual(appends);
 });
 
 const chatTail = (frame: string) =>
@@ -256,6 +300,50 @@ test("the agent Panel follows new output at the bottom and stays put when scroll
 	await piu.mockInput.typeText("Again");
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame((frame) => agentPanel(frame).includes("Third reply"));
+});
+
+test("visible chat rows stay put while a reply streams and follow its tail at the bottom", async () => {
+	await using piu = await startPiu({
+		script: {
+			replies: [numberedLines("Stream row", 100)],
+			tokenSize: 6,
+			tokensPerSecond: 150,
+		},
+		config: { placement: { side: ["chat.messages"] } },
+	});
+	await piu.mockInput.typeText("Stream rows");
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame(
+		(frame) => working(frame) && agentPanel(frame).includes("Stream row 025"),
+	);
+
+	piu.mockInput.pressKey("HOME", { ctrl: true });
+	const top = await piu.waitForFrame(
+		(frame) =>
+			agentPanel(frame).includes("Stream row 000") &&
+			agentPanel(frame).includes("jump to bottom"),
+	);
+	const later = await piu.waitForFrame(
+		(frame) => working(frame) && sidePanel(frame).includes("Stream row 060"),
+	);
+	expect(agentPanel(later)).toEqual(agentPanel(top));
+
+	piu.mockInput.pressKey("END", { ctrl: true });
+	await piu.waitForFrame(
+		(frame) =>
+			working(frame) &&
+			agentPanel(frame).includes("Stream row 060") &&
+			!agentPanel(frame).includes("jump to bottom"),
+	);
+	await piu.waitForFrame((frame) => {
+		const [last, gap, padding] = chatTail(frame);
+		return (
+			!working(frame) &&
+			last === "Stream row 099" &&
+			gap === "" &&
+			padding === ""
+		);
+	});
 });
 
 test("Ctrl+Home and Ctrl+End jump through chat and show a bottom hint when scrolled up", async () => {

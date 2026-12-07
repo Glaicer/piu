@@ -13,8 +13,8 @@
 		"check": "pnpm typecheck && pnpm lint && pnpm test"
 	},
 	"dependencies": {
-		"@opentui/core": "0.8.3",
-		"@opentui/solid": "0.8.3",
+		"@opentui/core": "0.9.15",
+		"@opentui/solid": "0.9.15",
 		"solid-js": "1.9.18"
 	},
 	"devDependencies": {

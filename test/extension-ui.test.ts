@@ -24,7 +24,7 @@ function raising(args: UiArgs) {
 		uiTool: true,
 		replies: [
 			{ toolCalls: [{ name: "ui", args }] },
-			"Extension got {toolResult}",
+			"Extension got `{toolResult}`",
 		],
 	};
 }

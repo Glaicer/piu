@@ -63,10 +63,8 @@ export function Markdown(props: {
 			streaming={props.streaming}
 			syntaxStyle={props.syntaxStyle}
 			fg={props.theme.text}
-			// why: "top-level" keeps finished blocks, so a delta re-highlights only the trailing one; OpenTUI marks it experimental.
-			internalBlockMode="top-level"
-			renderNode={(token, context) =>
-				token.type === "code" ? codeBlock(context.defaultRender()) : undefined
+			renderBlock={(block, context) =>
+				block.kind === "code" ? codeBlock(context.defaultRender()) : undefined
 			}
 			renderBefore={paintCodeBlocks(() => props.theme.codeBlock)}
 			tableOptions={{ style: "grid", borderColor: props.theme.border }}
@@ -76,7 +74,7 @@ export function Markdown(props: {
 
 const codeBlocks = new WeakSet<Renderable>();
 
-// why: a text renderable never runs renderBefore and Markdown resets a code block's `bg` on every in-place update, so Markdown paints the fill under its code blocks; returning the default renderable keeps those in-place updates, which spare finished blocks a re-highlight.
+// why: Markdown owns the code renderable's bg and reuses the default renderable for incremental highlighting. Paint the fill around its text instead.
 function codeBlock(block: Renderable | null) {
 	if (!block) return block;
 	block.width = "auto";
