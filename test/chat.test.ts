@@ -293,6 +293,38 @@ test("Ctrl+Home and Ctrl+End jump through chat and show a bottom hint when scrol
 	expect(agentPanel(end)).not.toContain("Line 000");
 });
 
+test("clicking the bottom hint jumps to the latest chat output without starting a selection", async () => {
+	await using piu = await startPiu({
+		script: { replies: [numberedLines("Line", 120)] },
+	});
+	await piu.mockInput.typeText("Lines");
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame(
+		(frame) => agentPanel(frame).includes("Line 119") && !working(frame),
+	);
+
+	const hint = "CTRL+End: jump to bottom";
+	piu.mockInput.pressKey("HOME", { ctrl: true });
+	const top = await piu.waitForFrame(
+		(frame) =>
+			agentPanel(frame).includes("Line 000") &&
+			agentPanel(frame).includes(hint) &&
+			!agentPanel(frame).includes("Line 119"),
+	);
+	const rows = top.split("\n");
+	const row = rows.findIndex((line) => line.includes(hint));
+	const column = (rows[row] ?? "").indexOf(hint);
+	await piu.mockMouse.pressDown(column, row);
+	const selecting = piu.renderer.getSelection()?.isDragging ?? false;
+	await piu.mockMouse.release(column, row);
+	await piu.waitForFrame(
+		(frame) =>
+			agentPanel(frame).includes("Line 119") &&
+			!agentPanel(frame).includes(hint),
+	);
+	expect(selecting).toBe(false);
+});
+
 test("chat jump keys and hint follow Config", async () => {
 	await using piu = await startPiu({
 		script: { replies: [numberedLines("Line", 120)] },

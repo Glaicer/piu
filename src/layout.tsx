@@ -1,5 +1,6 @@
 import {
 	type KeyEvent,
+	MouseButton,
 	type MouseEvent,
 	type Renderable,
 	ScrollBoxRenderable,
@@ -155,19 +156,22 @@ export function SlotView(props: SlotProps) {
 		visible() && followsOutput() && element instanceof ScrollBoxRenderable
 			? element
 			: undefined;
+	const smoothScroll = createSmoothScroll(shared.animate);
+	onCleanup(smoothScroll.cancel);
+	const jumpChat = (bottom: boolean) => {
+		const chat = chatScroll();
+		if (!chat) return false;
+		smoothScroll.cancel();
+		chat.scrollTo(bottom ? Infinity : 0);
+		return true;
+	};
 	focus?.register({
 		id: slot.id,
 		element: () => element,
 		shown: () => entries.some(shown),
 		handlesKeys: () =>
 			entries.some((entry) => shown(entry) && entry.keyHandlers.length > 0),
-		jumpChat: (bottom) => {
-			const chat = chatScroll();
-			if (!chat) return false;
-			smoothScroll.cancel();
-			chat.scrollTo(bottom ? Infinity : 0);
-			return true;
-		},
+		jumpChat,
 		pageChat: (direction) => {
 			const chat = chatScroll();
 			if (!chat) return false;
@@ -249,8 +253,6 @@ export function SlotView(props: SlotProps) {
 			if (event.defaultPrevented) return;
 		}
 	};
-	const smoothScroll = createSmoothScroll(shared.animate);
-	onCleanup(smoothScroll.cancel);
 	const jumpHint = () => {
 		const shortcut = shared.keybindings().effective["chat.bottom"]?.[0];
 		if (!shortcut) return "jump to bottom";
@@ -374,8 +376,15 @@ export function SlotView(props: SlotProps) {
 					right={scrollbarGutter + 1}
 					bottom={footerHeight() + 1}
 					backgroundColor={shared.theme.jump}
+					onMouseDown={(event: MouseEvent) => {
+						if (event.button !== MouseButton.LEFT) return;
+						event.preventDefault();
+						jumpChat(true);
+					}}
 				>
-					<text fg={shared.theme.barText}>{jumpHint()}</text>
+					<text fg={shared.theme.barText} selectable={false}>
+						{jumpHint()}
+					</text>
 				</box>
 			)}
 		</box>

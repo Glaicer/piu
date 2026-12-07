@@ -19,7 +19,7 @@ export function Thinking(props: {
 	return (
 		<box flexDirection="column" paddingX={1} marginTop={1}>
 			<box ref={label.ref} alignSelf="flex-start" onMouseDown={label.activate}>
-				<text fg={props.theme.muted}>
+				<text fg={props.theme.muted} selectable={false}>
 					<span style={{ fg: props.theme.faint }}>
 						{`${label.selected() ? "› " : ""}${filled() ? (reveal.open() ? "▾" : "▸") : "·"} `}
 					</span>

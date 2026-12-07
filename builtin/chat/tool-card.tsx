@@ -125,11 +125,16 @@ export function ToolCard(props: {
 		>
 			<box ref={row.ref} flexDirection="row" onMouseDown={row.activate}>
 				{row.selected() && (
-					<text fg={props.theme.accent} flexShrink={0}>
+					<text fg={props.theme.accent} flexShrink={0} selectable={false}>
 						{"›"}
 					</text>
 				)}
-				<text fg={props.theme.surface} bg={props.theme.chip} flexShrink={0}>
+				<text
+					fg={props.theme.surface}
+					bg={props.theme.chip}
+					flexShrink={0}
+					selectable={false}
+				>
 					<b>{` ${props.call()?.name ?? ""} `}</b>
 				</text>
 				<text
@@ -138,10 +143,15 @@ export function ToolCard(props: {
 					flexShrink={1}
 					wrapMode="none"
 					truncate
+					selectable={false}
 				>
 					{` ${argument()}`}
 				</text>
-				<text fg={color()} flexShrink={0}>{`  ${label()}${duration()}`}</text>
+				<text
+					fg={color()}
+					flexShrink={0}
+					selectable={false}
+				>{`  ${label()}${duration()}`}</text>
 			</box>
 			{shown() !== undefined && (
 				<box backgroundColor={props.theme.raised} paddingX={1} marginTop={1}>

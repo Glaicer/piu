@@ -13,6 +13,26 @@ async function clickOn(piu: Piu, frame: string, label: string) {
 	await piu.mockMouse.click((rows[row] ?? "").indexOf(label), row);
 }
 
+async function openWithoutSelecting(
+	piu: Piu,
+	frame: string,
+	label: string,
+	body: string,
+) {
+	const rows = frame.split("\n");
+	const row = rows.findIndex((line) => line.includes(label));
+	expect(row).toBeGreaterThanOrEqual(0);
+	const column = (rows[row] ?? "").indexOf(label);
+	await piu.mockMouse.pressDown(column, row);
+	const open = await piu.waitForFrame((f) => f.includes(body));
+	await piu.mockMouse.moveTo(column + 1, row);
+	await piu.mockMouse.release(column + 1, row);
+	await piu.renderOnce();
+	expect(piu.renderer.getSelection()?.getSelectedText() ?? "").toBe("");
+	expect(piu.copied).toEqual([]);
+	return open;
+}
+
 async function send(piu: Piu, text: string) {
 	await piu.mockInput.typeText(text);
 	piu.mockInput.pressEnter();
@@ -32,8 +52,12 @@ test("thinking is a collapsed label until it is clicked, and a second click hide
 	expect(collapsed).toContain("Thinking");
 	expect(collapsed).not.toContain("walrus");
 
-	await clickOn(piu, collapsed, "Thinking");
-	const expanded = await piu.waitForFrame((f) => f.includes("walrus"));
+	const expanded = await openWithoutSelecting(
+		piu,
+		collapsed,
+		"Thinking",
+		"walrus",
+	);
 	expect(expanded).toContain("Weighing walrus options carefully");
 
 	await clickOn(piu, expanded, "Thinking");
@@ -86,8 +110,7 @@ test("a tool call is a card that runs, finishes with a duration, and opens and c
 	expect(finished).toMatch(/●\s+\d+(\.\d+)?m?s/);
 	expect(finished).not.toContain("zebra-2");
 
-	await clickOn(piu, finished, "bash");
-	const open = await piu.waitForFrame((f) => f.includes("zebra-2"));
+	const open = await openWithoutSelecting(piu, finished, "bash", "zebra-2");
 	expect(open).toContain("sleep 2");
 
 	await clickOn(piu, open, "bash");
