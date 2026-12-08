@@ -34,11 +34,7 @@ function shortLevel(level: ThinkingLevel) {
 	return level === "minimal" ? "min" : level === "medium" ? "med" : level;
 }
 
-function ModelPicker(props: {
-	context: CommandContext;
-	focusEffort: boolean;
-	close(): void;
-}) {
+function ModelPicker(props: { context: CommandContext; close(): void }) {
 	const { pi, theme, actions, modelFavorites } = props.context;
 	const [tab, setTab] = createSignal<ModelTab>(
 		pi.models.some(modelFavorites.has) ? "Favorites" : "All",
@@ -67,6 +63,7 @@ function ModelPicker(props: {
 			: (model?.thinkingLevels ?? []);
 	});
 	const canAdjust = () => choices().length > 1;
+	const hasEffortStop = () => canAdjust() || adjusting();
 	const effort = () => {
 		const model = selectedModel();
 		const draft = model && drafts().get(model);
@@ -119,7 +116,7 @@ function ModelPicker(props: {
 	const onKey = (event: KeyEvent, focus: PickerFocus) => {
 		if (event.name === "tab") {
 			event.preventDefault();
-			const stops = canAdjust() ? [input, list, slider] : [input, list];
+			const stops = hasEffortStop() ? [input, list, slider] : [input, list];
 			const at = stops.indexOf(
 				focus === "search" ? input : focus === "list" ? list : slider,
 			);
@@ -128,7 +125,6 @@ function ModelPicker(props: {
 			]?.focus();
 		} else if (event.name === "up" || event.name === "down") {
 			event.preventDefault();
-			list.focus();
 			move(event.name === "up" ? -1 : 1);
 		} else if (event.name === "left" || event.name === "right") {
 			event.preventDefault();
@@ -159,11 +155,8 @@ function ModelPicker(props: {
 		// why: a row created by the current filter has no ScrollBox parent until the next render, so scrolling now would see the previous tree.
 		queueMicrotask(() => scrollIntoView(model && rows.get(model)));
 	});
-	createEffect(() => {
-		if (adjusting() && !canAdjust()) list.focus();
-	});
 	onMount(() => {
-		if (props.focusEffort && canAdjust()) slider.focus();
+		if (canAdjust()) slider.focus();
 	});
 	return (
 		<box flexDirection="column" height={HEIGHT}>
@@ -359,7 +352,7 @@ function ModelPicker(props: {
 			</box>
 			<box flexDirection="row" marginTop={1} flexShrink={0}>
 				<text fg={theme.faint} wrapMode="none" truncate flexShrink={1}>
-					{` tab search/list${canAdjust() ? "/effort" : ""}   ${adjusting() ? "←/→ effort" : "←/→ tabs   f favorite"}   `}
+					{` tab search/list${hasEffortStop() ? "/effort" : ""}   ${adjusting() ? "←/→ effort" : "←/→ tabs   f favorite"}   `}
 				</text>
 				<text
 					fg={selectedModel() ? theme.text : theme.faint}
@@ -377,19 +370,13 @@ function ModelPicker(props: {
 	);
 }
 
-function openModelPicker(context: CommandContext, focusEffort = false) {
+function openModelPicker(context: CommandContext) {
 	const close = context.actions.openModal(
 		moduleModal(
 			{
 				id: "model-picker",
 				title: "Models",
-				render: () => (
-					<ModelPicker
-						context={context}
-						focusEffort={focusEffort}
-						close={() => close()}
-					/>
-				),
+				render: () => <ModelPicker context={context} close={() => close()} />,
 			},
 			{ width: WIDTH, height: HEIGHT + modalFrameRows },
 		),
@@ -445,8 +432,7 @@ export default {
 			name: "model",
 			description: "Switch the model",
 			takesArguments: false,
-			run: (context, _args, source) =>
-				openModelPicker(context, source === "shortcut"),
+			run: (context) => openModelPicker(context),
 		},
 		{
 			name: "reasoning",

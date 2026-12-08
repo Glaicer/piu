@@ -585,13 +585,12 @@ function App(props: {
 		"chat.toggle-thinking": () => setThinking((open) => !open),
 		"chat.copy": copyMessage,
 	};
-	const commandDefinitions = [...props.commands, ...lifecycleCommands];
-	const commands = commandDefinitions.map((command) => ({
+	const commands = [...props.commands, ...lifecycleCommands].map((command) => ({
 		...command,
-		run: (args = "") => command.run(commandContext, args, "prompt"),
+		run: (args = "") => command.run(commandContext, args),
 	}));
 	const commandById = new Map(
-		commandDefinitions.map((command) => [commandAction(command.name), command]),
+		commands.map((command) => [commandAction(command.name), command] as const),
 	);
 	const actionById = new Map(
 		props.keybindingActions.map((action) => [action.id, action] as const),
@@ -641,7 +640,7 @@ function App(props: {
 		}
 		const command = commandById.get(action);
 		if (command) {
-			command.run(commandContext, "", "shortcut");
+			command.run();
 			return true;
 		}
 		const declared = actionById.get(action);

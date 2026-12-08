@@ -38,11 +38,7 @@ export type Command = {
 	readonly name: string;
 	readonly description?: string;
 	readonly takesArguments?: boolean;
-	run(
-		context: CommandContext,
-		args: string,
-		source?: "prompt" | "shortcut",
-	): void;
+	run(context: CommandContext, args: string): void;
 };
 
 export type BoundCommand = Omit<Command, "run"> & {

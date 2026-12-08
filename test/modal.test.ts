@@ -148,29 +148,65 @@ test("the configured model shortcut opens the searchable model Modal", async () 
 	);
 });
 
-test("Ctrl+M focuses reasoning effort instead of switching model tabs", async () => {
+test.each(["Ctrl+M", "/model", "model click"])(
+	"%s focuses reasoning effort instead of switching model tabs",
+	async (entry) => {
+		await using piu = await startPiu({
+			script: none,
+			args: ["--model", "faux/faux-2", "--thinking", "off"],
+			config: { keybindings: { "command.model": ["ctrl+l", "ctrl+m"] } },
+		});
+		await piu.waitForFrame((f) => f.includes("faux-2 · no reasoning"));
+
+		if (entry === "Ctrl+M") piu.mockInput.pressKey("m", { ctrl: true });
+		else if (entry === "/model") {
+			await piu.mockInput.typeText("/model");
+			piu.mockInput.pressEnter();
+		} else await clickText(piu, "faux-2");
+		const opened = await piu.waitForFrame(
+			(f) => f.includes("☆ faux-1") && f.includes("[x]────[ ]────[ ]"),
+		);
+		expect(opened).toContain("←/→ effort");
+
+		piu.mockInput.pressArrow("right");
+		const raised = await piu.waitForFrame((f) =>
+			f.includes("[ ]────[x]────[ ]"),
+		);
+		expect(raised).toContain("☆ faux-1");
+		piu.mockInput.pressArrow("left");
+		await piu.waitForFrame((f) => f.includes("[x]────[ ]────[ ]"));
+		piu.mockInput.pressArrow("right");
+		piu.mockInput.pressEnter();
+		await piu.waitForFrame(
+			(f) => !f.includes("Reasoning effort") && f.includes("faux-2 · minimal"),
+		);
+	},
+);
+
+test("moving between models keeps the reasoning effort focus", async () => {
 	await using piu = await startPiu({
-		script: none,
+		script: { replies: [], altReasoningModel: true },
 		args: ["--model", "faux/faux-2", "--thinking", "off"],
-		config: { keybindings: { "command.model": ["ctrl+l", "ctrl+m"] } },
 	});
 	await piu.waitForFrame((f) => f.includes("faux-2 · no reasoning"));
-
-	piu.mockInput.pressKey("m", { ctrl: true });
-	const opened = await piu.waitForFrame(
-		(f) => f.includes("☆ faux-1") && f.includes("[x]────[ ]────[ ]"),
+	piu.mockInput.pressKey("l", { ctrl: true });
+	await piu.waitForFrame(
+		(f) => f.includes("←/→ effort") && f.includes("☆ faux-3"),
 	);
-	expect(opened).toContain("←/→ effort");
 
+	piu.mockInput.pressArrow("up");
+	const unavailable = await piu.waitForFrame((f) =>
+		f.includes("Not supported by this model"),
+	);
+	expect(unavailable).toContain("› Reasoning effort");
 	piu.mockInput.pressArrow("right");
-	const raised = await piu.waitForFrame((f) => f.includes("[ ]────[x]────[ ]"));
-	expect(raised).toContain("☆ faux-1");
-	piu.mockInput.pressArrow("left");
-	await piu.waitForFrame((f) => f.includes("[x]────[ ]────[ ]"));
+	piu.mockInput.pressArrow("down");
+	piu.mockInput.pressArrow("down");
 	piu.mockInput.pressArrow("right");
+	await piu.waitForFrame((f) => f.includes("[ ]────[x]────[ ]"));
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame(
-		(f) => !f.includes("Reasoning effort") && f.includes("faux-2 · minimal"),
+		(f) => !f.includes("Reasoning effort") && f.includes("faux-3 · minimal"),
 	);
 });
 
@@ -371,7 +407,6 @@ test("empty favorites and no search matches have distinct messages", async () =>
 	piu.mockInput.pressArrow("left");
 	await piu.waitForFrame((f) => f.includes("☆ faux-2"));
 	await clickText(piu, "All");
-	piu.mockInput.pressTab();
 	await piu.mockInput.typeText("no-such-model");
 	await piu.waitForFrame((f) => f.includes("No matching models"));
 	piu.mockInput.pressEnter();
@@ -382,15 +417,24 @@ test("empty favorites and no search matches have distinct messages", async () =>
 	expect(frame).toContain("Favorites");
 });
 
-test("filtering keeps the highlighted model when it still matches", async () => {
+test("Up and Down move the model highlight without leaving search", async () => {
 	await using piu = await start();
 	await clickText(piu, "faux-1");
-	await piu.waitForFrame((f) => f.includes("faux-2"));
-	piu.mockInput.pressTab();
+	await piu.waitForFrame((f) => f.includes("☆ faux-2"));
+	await piu.mockInput.typeText("f");
+	await piu.waitForFrame((f) => f.includes("› f"));
+
 	piu.mockInput.pressArrow("down");
-	piu.mockInput.pressTab({ shift: true });
-	await piu.mockInput.typeText("faux");
+	await piu.waitForFrame((f) => f.includes("[x]────[ ]────[ ]"));
+	await piu.mockInput.typeText("a");
+	const narrowed = await piu.waitForFrame((f) => f.includes("› fa"));
+	expect(narrowed).toContain("[x]────[ ]────[ ]");
+
+	piu.mockInput.pressArrow("up");
+	await piu.waitForFrame((f) => f.includes("Not supported by this model"));
+	await piu.mockInput.typeText("ux");
 	await piu.waitForFrame((f) => f.includes("› faux"));
+	piu.mockInput.pressArrow("down");
 	piu.mockInput.pressEnter();
 	await piu.waitForFrame((f) => f.includes("faux-2") && !f.includes("faux-1"));
 });
@@ -1414,7 +1458,7 @@ test("the model picker applies the highlighted model and reasoning before the ne
 			f.includes("off    min    low    med    high") &&
 			f.includes("[x]────[ ]────[ ]────[ ]────[ ]"),
 	);
-	piu.mockInput.pressTab();
+	piu.mockInput.pressTab({ shift: true });
 	piu.mockInput.pressArrow("right");
 	await piu.waitForFrame((f) => f.includes("[ ]────[x]────[ ]────[ ]────[ ]"));
 
