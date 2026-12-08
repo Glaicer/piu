@@ -26,6 +26,10 @@ Modules travel in packages called extensions. A package can carry a Pi extension
 
 People who use Pi every day and want their terminal to work the way they do, and tinkerers who would rather build their own piece than wait for someone else's. If you've ever looked at an agent's interface and thought, "I'd put that over there," that includes you.
 
+## Customize piu
+
+Run `piu docs extensions` for the installed guide to Layout, Placement, personal extensions and color themes. Inside piu, ask the agent to make a change in plain language, or invoke `/skill:piu-extensions` to load the guide explicitly.
+
 ## Keyboard
 
 The prompt supports Pi's editing and navigation shortcuts. `Tab` accepts a completion (`/` commands, `@` files, or `./` paths); otherwise it moves between Panels. `Shift+Tab` keeps backward Panel navigation, so piu uses `Alt+Shift+T` to cycle reasoning instead. `Ctrl+P` and `Ctrl+Shift+P` cycle models; Pi's RPC exposes scoped cycling only in the forward direction.

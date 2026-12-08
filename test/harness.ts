@@ -419,6 +419,7 @@ export type FixtureOptions = {
 	persistSession?: boolean;
 	promptTemplates?: Record<string, string>;
 	installedPiExtensions?: string[];
+	discoverSkills?: boolean;
 	backendEnv?: Record<string, string>;
 	appEnv?: Record<string, string>;
 	backendCommand?: string;
@@ -469,6 +470,7 @@ export function prepareFixture(options: FixtureOptions) {
 		command: options.backendCommand ?? "env",
 		args: [
 			`PI_CODING_AGENT_DIR=${join(dir, "agent")}`,
+			...(options.discoverSkills ? [`HOME=${dir}`] : []),
 			...credentialVars.map((name) => `${name}=`),
 			"PI_OFFLINE=1",
 			`PIU_FAUX_SCRIPT=${scriptPath}`,
@@ -478,7 +480,7 @@ export function prepareFixture(options: FixtureOptions) {
 			),
 			piBin,
 			...(options.persistSession ? [] : ["--no-session"]),
-			"--no-skills",
+			...(options.discoverSkills ? [] : ["--no-skills"]),
 			"-e",
 			fauxBackend,
 			...(options.extraBackendArgs ?? []),

@@ -21,6 +21,7 @@ import {
 	startUpdateCheck,
 	type UpdateCheckOptions,
 } from "./backend-updates.ts";
+import { bundledSkillArgs } from "./bundled-skill.ts";
 import { paintCard } from "./card.ts";
 import { changelogModal } from "./changelog.tsx";
 import {
@@ -128,6 +129,11 @@ export async function createApp(options: {
 		folders,
 		terminalPlatform,
 	);
+	const skills = bundledSkillArgs(
+		home,
+		[...config.backend.args, ...options.args],
+		options.notice,
+	);
 	let startupLease: InstallLease | undefined;
 	try {
 		startupLease = await prepareBackendLease(config.backend, {
@@ -147,7 +153,11 @@ export async function createApp(options: {
 			themesDir={themesDir}
 			startupLease={startupLease}
 			cliArgs={options.args}
-			args={[...piExtensions.flatMap((path) => ["-e", path]), ...options.args]}
+			args={[
+				...piExtensions.flatMap((path) => ["-e", path]),
+				...skills,
+				...options.args,
+			]}
 			exit={options.exit}
 			channelTitles={channelTitles}
 			cwd={cwd}

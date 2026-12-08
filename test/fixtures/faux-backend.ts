@@ -77,6 +77,15 @@ export default function (pi: ExtensionAPI) {
 			.replaceAll("{lastUser}", lastUser(context))
 			.replaceAll("{toolResult}", lastToolResult(context))
 			.replaceAll(
+				"{skillLocations}",
+				Array.from(
+					(
+						getCurrentSystemMessage(context.messages)?.sections?.skills ?? ""
+					).matchAll(/<location>([^<]+)<\/location>/g),
+					(match) => match[1],
+				).join(" "),
+			)
+			.replaceAll(
 				"{modeInstructions}",
 				getCurrentSystemMessage(context.messages)?.sections?.mode ?? "",
 			)
