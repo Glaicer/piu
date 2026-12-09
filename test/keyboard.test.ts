@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { RGBA, TextAttributes } from "@opentui/core";
 import { ManualClock } from "@opentui/core/testing";
 import { blocker } from "./blocker.ts";
 import {
 	focusedPanels,
 	inputArea,
 	messageBar,
+	modalBounds,
+	modalTitle,
 	panelText,
 	prepareFixture,
 	startPiu,
@@ -430,6 +433,45 @@ test("Ctrl+V inserts clipboard text at the cursor", async () => {
 	await piu.waitForFrame((f) => inputArea(f).includes("pasted after"));
 });
 
+const redPixelPng = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+	"base64",
+);
+
+test("each pasted image has a numbered chip that opens its preview", async () => {
+	await using piu = await startPiu({
+		script: { replies: [] },
+		clipboardContents: { mimeType: "image/png", bytes: redPixelPng },
+	});
+	piu.mockInput.pressKey("v", { ctrl: true });
+	await piu.waitForFrame((f) => f.includes("Build   Image 1"));
+	piu.mockInput.pressKey("v", { ctrl: true });
+	const labels = "Build   Image 1   Image 2";
+	const chips = await piu.waitForFrame((f) => f.includes(labels));
+	const rows = chips.split("\n");
+	const y = rows.findIndex((row) => row.includes(labels));
+	const row = rows[y];
+	if (!row) throw new Error("Image chips not found");
+	const spans = piu.captureSpans().lines[y]?.spans ?? [];
+	for (const label of ["Image 1", "Image 2"]) {
+		const chip = spans.find((span) => span.text.trim() === label);
+		expect((chip?.attributes ?? 0) & TextAttributes.BOLD).toBeTruthy();
+	}
+	await piu.mockMouse.click(row.indexOf("Image 2"), y);
+	const red = RGBA.fromHex("#ff0000");
+	await piu.waitForFrame(
+		(f) =>
+			f.includes(modalTitle("Image 2")) &&
+			piu
+				.captureSpans()
+				.lines.some((line) =>
+					line.spans.some((span) => span.bg.equals(red) || span.fg.equals(red)),
+				),
+	);
+	piu.mockInput.pressEscape();
+	await piu.waitForFrame((f) => !modalBounds(piu) && f.includes(labels));
+});
+
 test("Ctrl+V attaches an image and Alt+Up restores it with a queued draft", async () => {
 	using tool = blocker();
 	await using piu = await startPiu({
@@ -438,24 +480,21 @@ test("Ctrl+V attaches an image and Alt+Up restores it with a queued draft", asyn
 		},
 		clipboardContents: {
 			mimeType: "image/png",
-			bytes: Buffer.from(
-				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
-				"base64",
-			),
+			bytes: redPixelPng,
 		},
 	});
 	await send(piu, "Go");
 	await piu.waitForFrame(working);
 	await piu.mockInput.typeText("Image attached");
 	piu.mockInput.pressKey("v", { ctrl: true });
-	await piu.waitForFrame((f) => f.includes("1 image"));
+	await piu.waitForFrame((f) => f.includes("Image 1"));
 	piu.mockInput.pressEnter({ meta: true });
 	await piu.waitForFrame(
-		(f) => f.includes("[queued: follow-up]") && !f.includes("1 image"),
+		(f) => f.includes("[queued: follow-up]") && !f.includes("Image 1"),
 	);
 	piu.mockInput.pressArrow("up", { meta: true });
 	await piu.waitForFrame(
-		(f) => inputArea(f).includes("Image attached") && f.includes("1 image"),
+		(f) => inputArea(f).includes("Image attached") && f.includes("Image 1"),
 	);
 	tool.release();
 	await piu.waitForFrame(

@@ -9,7 +9,7 @@ import {
 	TextAttributes,
 	type TextareaRenderable,
 } from "@opentui/core";
-import { Portal, useRenderer } from "@opentui/solid";
+import { Portal, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import {
 	createEffect,
 	createMemo,
@@ -28,6 +28,8 @@ import {
 	sameShortcut,
 	shiftEnter,
 } from "../../src/keybindings.ts";
+import { modalFrameRows } from "../../src/layout.tsx";
+import { moduleModal } from "../../src/modal.tsx";
 import type { Extension, ModuleContext } from "../../src/module.ts";
 import type { PromptImage, RestoredPrompt } from "../../src/pi-state.ts";
 import { nextMode } from "../modes/index.tsx";
@@ -55,12 +57,51 @@ const defaultNewline: readonly Shortcut[] = defaultNewlineChord
 	? [[defaultNewlineChord]]
 	: [];
 
+const imagePreviewHeight = 75;
+
+function ImagePreview(props: { bytes: Uint8Array; context: ModuleContext }) {
+	const size = useTerminalDimensions();
+	const [failed, setFailed] = createSignal(false);
+	return (
+		<Show
+			when={!failed()}
+			fallback={
+				<text fg={props.context.theme.warning}>Could not preview image</text>
+			}
+		>
+			<image
+				source={props.bytes}
+				width="100%"
+				height={Math.max(
+					1,
+					Math.floor((size().height * imagePreviewHeight) / 100) -
+						modalFrameRows,
+				)}
+				onError={() => setFailed(true)}
+			/>
+		</Show>
+	);
+}
+
 function Prompt(props: { context: ModuleContext }) {
 	let field: TextareaRenderable | undefined;
 	const { actions, pi } = props.context;
 	const canCycleMode = () =>
 		props.context.keybindings().actions.some(({ id }) => id === "modes.next");
 	const [images, setImages] = createSignal<PromptImage[]>([]);
+	function previewImage(image: PromptImage, number: number) {
+		const bytes = Buffer.from(image.data, "base64");
+		actions.openModal(
+			moduleModal(
+				{
+					id: "input.image-preview",
+					title: `Image ${number}`,
+					render: (context) => <ImagePreview bytes={bytes} context={context} />,
+				},
+				{ width: "75%", height: `${imagePreviewHeight}%` },
+			),
+		);
+	}
 	const edit = createPromptEditing();
 	const focusedActions = {
 		"input.newline": () => field?.newLine(),
@@ -612,11 +653,33 @@ function Prompt(props: { context: ModuleContext }) {
 					{props.context.pi.agentMode}
 				</text>
 				<Show when={images().length}>
-					<text
-						flexShrink={0}
-						marginLeft={1}
-						fg={props.context.theme.muted}
-					>{`${images().length} image${images().length === 1 ? "" : "s"}`}</text>
+					<box
+						flexDirection="row"
+						flexWrap="wrap"
+						flexShrink={1}
+						marginLeft={2}
+						columnGap={1}
+					>
+						<For each={images()}>
+							{(image, at) => (
+								<text
+									flexShrink={0}
+									wrapMode="none"
+									selectable={false}
+									fg={props.context.theme.surface}
+									bg={props.context.theme.secondary}
+									attributes={TextAttributes.BOLD}
+									onMouseDown={(event) => {
+										if (event.button !== MouseButton.LEFT) return;
+										event.preventDefault();
+										previewImage(image, at() + 1);
+									}}
+								>
+									{` Image ${at() + 1} `}
+								</text>
+							)}
+						</For>
+					</box>
 				</Show>
 				<Show when={empty() && !images().length && !confirmExit()}>
 					<text flexShrink={0} wrapMode="none" fg={props.context.theme.faint}>
