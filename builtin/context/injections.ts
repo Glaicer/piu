@@ -27,7 +27,7 @@ export type InjectionsInput = {
 	readonly tools: readonly ToolInfo[];
 };
 
-// why: copied from `buildSystemPromptSections` in Pi 1.5.0 (`dist/core/system-prompt.js`); reread it when Pi is upgraded.
+// why: copied from `buildSystemPromptSections` in Pi 1.10.0 (`dist/core/system-prompt.js`); reread it when Pi is upgraded.
 const PI_SECTIONS = [
 	"preamble",
 	"tools",
@@ -36,6 +36,7 @@ const PI_SECTIONS = [
 	"addendum",
 	"project_context",
 	"skills",
+	"model",
 	"cwd",
 ];
 
