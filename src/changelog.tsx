@@ -29,6 +29,7 @@ export function changelogModal(
 							}}
 						>
 							<Markdown
+								context={context}
 								text={markdown}
 								streaming={false}
 								syntaxStyle={syntaxStyle}

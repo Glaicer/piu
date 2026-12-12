@@ -1,10 +1,75 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { getTreeSitterClient, RGBA, TextAttributes } from "@opentui/core";
 import { darkTheme, lightTheme } from "../src/theme.ts";
 import { panelText, startPiu, working } from "./harness.ts";
+import { eventually } from "./process.ts";
+
+test("clicking reply links opens web URLs and files relative to the working directory", async () => {
+	const cwd = mkdtempSync(join(tmpdir(), "piu-links-"));
+	const log = join(cwd, "opened");
+	const saved = {
+		PATH: process.env.PATH,
+		FORCE_HYPERLINK: process.env.FORCE_HYPERLINK,
+	};
+	const web = "https://example.com/docs?view=full#start";
+	const file = join(cwd, "local guide.md");
+	try {
+		for (const opener of ["open", "xdg-open"]) {
+			writeFileSync(
+				join(cwd, opener),
+				`#!/bin/sh\nprintf '%s\\n' "$1" >> '${log}'\n`,
+				{ mode: 0o755 },
+			);
+		}
+		writeFileSync(file, "# Guide\n");
+		process.env.PATH = [cwd, saved.PATH].join(delimiter);
+		process.env.FORCE_HYPERLINK = "1";
+		await using piu = await startPiu({
+			cwd,
+			script: {
+				replies: [
+					`Read the [web guide](${web}) or [local guide](./local%20guide.md). See also [blocked link](ssh://example.com).`,
+				],
+			},
+		});
+		await piu.mockInput.typeText("Where are the guides?");
+		piu.mockInput.pressEnter();
+		const frame = await piu.waitForFrame(
+			(f) => f.includes("Read the web guide or local guide.") && !working(f),
+		);
+		const lines = frame.split("\n");
+		const y = lines.findIndex((line) => line.includes("Read the web guide"));
+		const line = lines[y] ?? "";
+		const opened = () =>
+			existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+		const x = line.indexOf("web guide");
+		await piu.mockMouse.drag(x, y, x + 4, y);
+		expect(piu.copied.map((write) => write.text)).toEqual(["web g"]);
+		await piu.mockMouse.click(line.indexOf("blocked link"), y);
+		await piu.mockMouse.click(x + 1, y);
+		await eventually(() => opened().length === 1, "web link to open", 500);
+		expect(opened()).toEqual([web]);
+		await piu.mockMouse.click(line.indexOf("local guide"), y);
+		await eventually(() => opened().length === 2, "local link to open", 500);
+		expect(opened()).toEqual([web, pathToFileURL(file).href]);
+	} finally {
+		for (const [key, value] of Object.entries(saved)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});
 
 const formatted = [
 	"# Release notes",

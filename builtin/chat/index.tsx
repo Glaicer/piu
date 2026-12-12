@@ -163,6 +163,7 @@ function Messages(props: { context: ModuleContext }) {
 							<Index each={message.content}>
 								{(block, blockIndex) => (
 									<AssistantBlock
+										context={props.context}
 										block={block()}
 										groupedTools={groupedTools()}
 										resultFor={resultFor}
@@ -304,6 +305,7 @@ type AssistantBlockData = Extract<
 >["content"][number];
 
 function AssistantBlock(props: {
+	context: ModuleContext;
 	block: AssistantBlockData;
 	groupedTools: ReadonlySet<string>;
 	resultFor: (toolCallId: string) => ToolResultMessage | undefined;
@@ -352,6 +354,7 @@ function AssistantBlock(props: {
 						/>
 					)}
 					<Markdown
+						context={props.context}
 						text={text()}
 						streaming={props.streaming}
 						syntaxStyle={props.syntaxStyle}

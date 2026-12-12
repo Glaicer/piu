@@ -44,6 +44,7 @@ function Question(props: { text: string; theme: Theme }) {
 }
 
 function Answer(props: {
+	context: ModuleContext;
 	thinking: string;
 	text: string;
 	streaming: boolean;
@@ -66,6 +67,7 @@ function Answer(props: {
 			<Show when={props.text}>
 				<box paddingX={1} marginTop={1}>
 					<Markdown
+						context={props.context}
 						text={props.text}
 						streaming={props.streaming}
 						syntaxStyle={props.syntaxStyle}
@@ -106,6 +108,7 @@ function Transcript(props: { context: ModuleContext; scroll: ScrollBridge }) {
 					<box flexDirection="column">
 						<Question text={exchange.question} theme={context.theme} />
 						<Answer
+							context={context}
 							thinking={exchange.thinking}
 							text={exchange.answer}
 							streaming={false}
@@ -124,6 +127,7 @@ function Transcript(props: { context: ModuleContext; scroll: ScrollBridge }) {
 						<box flexDirection="column">
 							<Question text={current.question} theme={context.theme} />
 							<Answer
+								context={context}
 								thinking={current.thinking}
 								text={current.text}
 								streaming={side()?.streaming ?? false}
