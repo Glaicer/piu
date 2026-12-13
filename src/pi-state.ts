@@ -9,6 +9,7 @@ import type {
 import { stripAnsiSequences } from "@opentui/core";
 import { batch } from "solid-js";
 import { createStore, produce, reconcile } from "solid-js/store";
+import { SESSION_TREE_STATUS_KEY } from "../builtin/chat/session-tree.ts";
 import { BUILD_MODE, MODE_STATUS_KEY } from "../builtin/modes/protocol.ts";
 import type { Backend, BackendHealth, BackendRecord } from "./backend.ts";
 import {
@@ -391,11 +392,11 @@ export function createPiState(options: {
 	}
 
 	// why: a reply to get_messages cannot say whether a stream began before it was made, and replacing messages mid-stream would make message_end overwrite the wrong entry, so a reload that meets a stream waits for the run to settle.
-	let compactionStale = false;
-	async function syncAfterCompaction() {
-		compactionStale = true;
+	let historyStale = false;
+	async function syncHistory() {
+		historyStale = true;
 		if (await loadMessages({ unlessStreaming: true })) {
-			compactionStale = false;
+			historyStale = false;
 			reanchorRows();
 		}
 	}
@@ -483,7 +484,7 @@ export function createPiState(options: {
 			case "agent_settled":
 				setState("working", false);
 				clearPending(({ id }) => !unconfirmed.has(id));
-				if (compactionStale) void syncAfterCompaction();
+				if (historyStale) void syncHistory();
 				break;
 			case "thinking_level_changed":
 				setState("thinkingLevel", record.level);
@@ -546,7 +547,7 @@ export function createPiState(options: {
 			case "compaction_end":
 				finishRow("compaction", compactionOutcome(record));
 				void refreshContextFill();
-				if (record.result) void syncAfterCompaction();
+				if (record.result) void syncHistory();
 				break;
 			case "auto_retry_start":
 				startRow(
@@ -644,6 +645,11 @@ export function createPiState(options: {
 				notify(record.message, record.notifyType ?? "info");
 				break;
 			case "setStatus": {
+				if (record.statusKey === SESSION_TREE_STATUS_KEY) {
+					setState("serviceRows", []);
+					void syncHistory();
+					break;
+				}
 				if (record.statusKey === MODE_STATUS_KEY) {
 					setState("agentMode", record.statusText || BUILD_MODE);
 					break;

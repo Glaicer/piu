@@ -1,6 +1,8 @@
 import type { SessionTreeNode } from "@earendil-works/pi-coding-agent";
 import { contentText, oneLine } from "./sessions.ts";
 
+export const SESSION_TREE_STATUS_KEY = "opentui:chat/session-tree";
+
 export type TreeRow = {
 	readonly entryId: string;
 	readonly text: string;

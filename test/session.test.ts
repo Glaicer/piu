@@ -285,6 +285,31 @@ test("/resume shows the request instead of the expanded skill instructions", asy
 	expect(frame).toMatch(/Implement the compact picker +current/);
 });
 
+test("a Pi command that rewinds without sending a prompt removes the abandoned conversation", async () => {
+	await using piu = await startPiu({
+		script: {
+			replies: ["First answer", "Second answer"],
+			branchBackCommand: true,
+		},
+	});
+	await send(piu, "First question");
+	await piu.waitForFrame(
+		(f) => !working(f) && agentPanel(f).includes("First answer"),
+	);
+	await send(piu, "Typo");
+	await piu.waitForFrame(
+		(f) => !working(f) && agentPanel(f).includes("Second answer"),
+	);
+
+	await send(piu, "/branch-back");
+	const frame = await piu.waitForFrame(
+		(f) =>
+			agentPanel(f).includes("First answer") &&
+			!agentPanel(f).includes("Second answer"),
+	);
+	expect(agentPanel(frame)).not.toContain("Typo");
+});
+
 test("/tree shows a branched session, and picking an earlier prompt forks from it and puts that prompt back in the input", async () => {
 	await using piu = await startPiu({
 		script: {

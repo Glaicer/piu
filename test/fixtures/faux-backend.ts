@@ -224,7 +224,7 @@ export default function (pi: ExtensionAPI) {
 							entry.type === "message" && entry.message.role === "assistant",
 					);
 				if (reply) await ctx.navigateTree(reply.id);
-				pi.sendUserMessage(args);
+				if (args) pi.sendUserMessage(args);
 			},
 		});
 	}

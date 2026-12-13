@@ -17,6 +17,7 @@ import {
 	transcriptFromSession,
 	withLive,
 } from "../../src/subagents.ts";
+import { SESSION_TREE_STATUS_KEY } from "./session-tree.ts";
 
 const POLL_MS = 250;
 const GRACE_MS = 3000;
@@ -164,6 +165,10 @@ export default function (pi: ExtensionAPI) {
 		if (!context.hasUI) return;
 		ctx = context;
 		refresh();
+	});
+	// why: RPC doesn't announce in-session navigation to the client.
+	pi.on("session_tree", (event, context) => {
+		context.ui.setStatus(SESSION_TREE_STATUS_KEY, event.newLeafId ?? "root");
 	});
 	pi.on("tool_call", (event, context) => {
 		if (SUBAGENT_TOOL.test(event.toolName)) arm(context);
