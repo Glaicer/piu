@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	inputArea,
 	panelBoxes,
@@ -73,6 +76,78 @@ test("Up and Down walk the prompt history and back to the empty draft", async ()
 	await piu.waitForFrame(
 		(f) => !inputArea(f).includes("bravo") && !inputArea(f).includes("alpha"),
 	);
+});
+
+test("a new session recalls the prompts of earlier sessions in the same directory", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piu-history-"));
+	const start = () =>
+		startPiu({
+			dir,
+			persistSession: true,
+			script: { replies: ["Reply one", "Reply two"] },
+		});
+	try {
+		{
+			await using piu = await start();
+			await sendAndSettle(piu, "alpha", "Reply one");
+			await sendAndSettle(piu, "bravo", "Reply two");
+		}
+		{
+			await using piu = await start();
+			await sendAndSettle(piu, "charlie", "Reply one");
+		}
+		await using piu = await start();
+		await piu.waitForFrame((f) => {
+			if (!inputArea(f).includes("charlie")) piu.mockInput.pressArrow("up");
+			return inputArea(f).includes("charlie");
+		});
+		piu.mockInput.pressArrow("up");
+		await piu.waitForFrame((f) => inputArea(f).includes("bravo"));
+		piu.mockInput.pressArrow("up");
+		await piu.waitForFrame((f) => inputArea(f).includes("alpha"));
+		piu.mockInput.pressArrow("down");
+		await piu.waitForFrame((f) => inputArea(f).includes("bravo"));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}, 20000);
+
+test("Up and Down walk past multi-line and slash prompts until the recalled text is edited", async () => {
+	await using piu = await startPiu({
+		script: {
+			replies: ["Reply one", "Reply two", "Reply three", "Got {lastUser}"],
+		},
+	});
+	await sendAndSettle(piu, "alpha", "Reply one");
+	await piu.mockInput.pasteBracketedText("bravo\nmiddle\nlast");
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame((f) => f.includes("Reply two") && !working(f));
+	await sendAndSettle(piu, "see /mod", "Reply three");
+	await piu.mockInput.typeText("/model");
+	await piu.waitForFrame((f) => f.includes("Switch the model"));
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame((f) => f.includes("faux-2"));
+	piu.mockInput.pressEscape();
+	await piu.waitForFrame((f) => !f.includes("faux-2"));
+
+	const recalls = async (key: "up" | "down", text: string) => {
+		piu.mockInput.pressArrow(key);
+		const frame = await piu.waitForFrame((f) => inputArea(f).includes(text));
+		expect(frame).not.toContain("Switch the model");
+	};
+	await recalls("up", "/model");
+	await recalls("up", "see /mod");
+	await recalls("up", "middle");
+	await recalls("up", "alpha");
+	await recalls("down", "middle");
+	await recalls("down", "see /mod");
+	await recalls("up", "middle");
+
+	await piu.mockInput.typeText("X");
+	piu.mockInput.pressArrow("up");
+	await piu.mockInput.typeText("Y");
+	piu.mockInput.pressEnter();
+	await piu.waitForFrame((f) => f.includes('Got "bravo\\nmiddlYe\\nlastX"'));
 });
 
 test("pasting overflowing lines keeps the last line and cursor in the input", async () => {

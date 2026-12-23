@@ -349,14 +349,14 @@ export function inputArea(frame: string) {
 		.join("\n");
 }
 
-// why: the prompt's hints are the row right under its text field, starting at the field's text column.
+// why: the prompt's hints sit one blank row under its text field, starting at the field's text column.
 export function inputHints(frame: string) {
 	const field = promptField();
 	if (!field) return "";
 	const panel = panelAt(field.screenX, field.screenY);
 	if (!panel) return "";
 	return cells(
-		frame.split("\n")[field.screenY + field.height] ?? "",
+		frame.split("\n")[field.screenY + field.height + 1] ?? "",
 		field.screenX,
 		panel.x + panel.width - 1,
 	);

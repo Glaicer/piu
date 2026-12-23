@@ -572,7 +572,7 @@ test("the input Panel fits the card and restores the editor after", async () => 
 	await piu.waitForFrame(
 		(f) => f.includes("faux-1") && inputPanel(f).includes(hints),
 	);
-	expect(panelRows(piu)).toEqual([0, 21]);
+	expect(panelRows(piu)).toEqual([0, 20]);
 	await send(piu, "go");
 	const asked = await piu.waitForFrame(showsCard);
 	expect(panelRows(piu)).toEqual([0, 18]);
@@ -585,7 +585,7 @@ test("the input Panel fits the card and restores the editor after", async () => 
 	await piu.waitForFrame(
 		(f) => agentPanel(f).includes("Model got") && inputPanel(f).includes(hints),
 	);
-	expect(panelRows(piu)).toEqual([0, 21]);
+	expect(panelRows(piu)).toEqual([0, 20]);
 });
 
 test("ask_user_question stays out after a tool call and in the next run", async () => {

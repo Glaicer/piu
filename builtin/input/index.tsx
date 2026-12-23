@@ -32,6 +32,7 @@ import { modalFrameRows } from "../../src/layout.tsx";
 import { moduleModal } from "../../src/modal.tsx";
 import type { Extension, ModuleContext } from "../../src/module.ts";
 import type { PromptImage, RestoredPrompt } from "../../src/pi-state.ts";
+import { recentPrompts } from "../chat/sessions.ts";
 import { nextMode } from "../modes/index.tsx";
 import { type Entry, findTrigger, narrow } from "./autocomplete.ts";
 import { Directory } from "./dir.tsx";
@@ -39,6 +40,7 @@ import { createPromptEditing } from "./editing.ts";
 import { listFiles } from "./files.ts";
 
 const MAX_LIST_ROWS = 8;
+const MAX_EARLIER_PROMPTS = 100;
 const EXIT_CONFIRM_MS = 2_000;
 const MIN_LINES = 4;
 const MAX_LINES = 16;
@@ -125,6 +127,16 @@ function Prompt(props: { context: ModuleContext }) {
 	}
 	const history: string[] = [];
 	let recalled = 0;
+	const [browsing, setBrowsing] = createSignal(false);
+	let earlierLoaded = false;
+	createEffect(() => {
+		if (earlierLoaded || !pi.sessionFile) return;
+		earlierLoaded = true;
+		void recentPrompts(pi.sessionFile, MAX_EARLIER_PROMPTS).then((earlier) => {
+			history.unshift(...earlier);
+			recalled += earlier.length;
+		});
+	});
 
 	const renderer = useRenderer();
 	const [confirmExit, setConfirmExit] = createSignal(false);
@@ -326,7 +338,7 @@ function Prompt(props: { context: ModuleContext }) {
 			}),
 		);
 	});
-	const open = () => !dismissed() && entries().length > 0;
+	const open = () => !browsing() && !dismissed() && entries().length > 0;
 	props.context.holdFocusKeys(open);
 	createEffect(
 		on([() => trigger()?.kind, () => trigger()?.query], () => {
@@ -357,6 +369,7 @@ function Prompt(props: { context: ModuleContext }) {
 		if (field) {
 			const text = field.plainText;
 			if (text !== history[recalled]) recalled = history.length;
+			setBrowsing(text !== "" && recalled < history.length);
 			setEmpty(text.length === 0);
 		}
 		setBefore(field?.getTextRange(0, field.cursorOffset) ?? "");
@@ -472,15 +485,13 @@ function Prompt(props: { context: ModuleContext }) {
 	function walkHistory(event: KeyEvent, step: -1 | 1) {
 		if (!field || event.shift || event.meta || event.ctrl || event.super)
 			return;
-		if (field.plainText && field.plainText !== history[recalled]) return;
-		const row = field.visualCursor.visualRow + field.scrollY;
-		const edge = step < 0 ? 0 : field.editorView.getTotalVirtualLineCount() - 1;
-		if (row !== edge) return;
+		if (field.plainText && !browsing()) return;
 		const next = recalled + step;
 		if (next < 0 || next > history.length) return;
 		event.preventDefault();
 		recalled = next;
 		show(history[recalled] ?? "");
+		sync();
 	}
 
 	function onKeyDown(event: KeyEvent) {
@@ -637,7 +648,7 @@ function Prompt(props: { context: ModuleContext }) {
 					}}
 				/>
 			</box>
-			<box flexDirection="row" flexShrink={0} paddingLeft={2}>
+			<box flexDirection="row" flexShrink={0} marginTop={1} paddingLeft={2}>
 				<text
 					flexShrink={0}
 					wrapMode="none"
@@ -781,7 +792,7 @@ export default {
 	modules: [
 		{
 			id: "prompt",
-			minHeight: MIN_LINES + 2,
+			minHeight: MIN_LINES + 3,
 			render: (context) => <Prompt context={context} />,
 		},
 		{

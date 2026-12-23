@@ -315,7 +315,7 @@ test("Build leads the idle hints in agentMode, commands faint beside it and keys
 	expect(hints.startsWith("Build · / commands   @ files")).toBe(true);
 	expect(hints.endsWith("⏎ send   ⇧⏎ new line")).toBe(true);
 	const field = editor(piu);
-	const row = field.screenY + field.height;
+	const row = field.screenY + field.height + 1;
 	const column = (frame.split("\n")[row] ?? "").indexOf("Build");
 	expect(column).toBe(field.screenX);
 	expect(
@@ -329,6 +329,35 @@ test("Build leads the idle hints in agentMode, commands faint beside it and keys
 		fgAt(piu, commands - 2, row)?.equals(RGBA.fromHex(darkTheme.faint)),
 	).toBe(true);
 	expect(frame).not.toContain("/ commands · @ files");
+});
+
+test("one blank row separates the field from Build at every draft and terminal height", async () => {
+	for (const [height, lines] of [
+		[40, 1],
+		[40, 4],
+		[40, 20],
+		[16, 20],
+	] as const) {
+		await using piu = await startPiu({
+			script: { replies: [] },
+			width: 80,
+			height,
+		});
+		await piu.mockInput.pasteBracketedText(
+			Array.from({ length: lines }, (_, at) => `Row ${at + 1}`).join("\n"),
+		);
+		const frame = await piu.waitForFrame(
+			(f) => inputArea(f).includes(`Row ${lines}`) && f.includes("Build"),
+		);
+		const field = editor(piu);
+		const rows = frame.split("\n");
+		const below = field.screenY + field.height;
+		expect(
+			rows[below]?.slice(field.screenX, field.screenX + field.width).trim(),
+		).toBe("");
+		expect(rows[below + 1]).toContain("Build");
+		if (lines <= 4) expect(field.height).toBe(4);
+	}
 });
 
 test("command and file hints return when the input is cleared", async () => {
